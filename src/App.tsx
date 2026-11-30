@@ -1,33 +1,15 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppShell, useAppShell } from './components/layout/AppShell';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/Card';
+import { AppShell } from './components/layout/AppShell';
 import { ToastProvider } from './components/ui/Toast';
+import { AdminSettingsPage } from './features/admin/AdminSettingsPage';
 import { AuthProvider } from './features/auth/AuthContext';
 import { LoginPage } from './features/auth/LoginPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
 import { ExpensesPage } from './features/expenses/ExpensesPage';
 import { FundDashboardPage } from './features/funds/FundDashboardPage';
+import { AuditLogsPage } from './features/logs/AuditLogsPage';
 import { MembersPage } from './features/members/MembersPage';
 import { TtvPage } from './features/ttv/TtvPage';
-
-function RoutePlaceholder({ title, description }: { title: string; description: string }) {
-  const { selectedYear } = useAppShell();
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          {description} (Năm đang chọn: <span className="font-mono-data font-semibold">{selectedYear}</span>)
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-[var(--text-muted)]">
-          Phân hệ đang sẵn sàng tích hợp dữ liệu Supabase theo năm tài chính {selectedYear}.
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
 
 /** Root application component wrapped in HashRouter for GitHub Pages compatibility. */
 export function AppRoot() {
@@ -43,25 +25,9 @@ export function AppRoot() {
                 <Route path="/expenses" element={<ExpensesPage />} />
                 <Route path="/ttv" element={<TtvPage />} />
                 <Route path="/members" element={<MembersPage />} />
-                <Route
-                  path="/logs"
-                  element={
-                    <RoutePlaceholder
-                      title="Nhật ký Log"
-                      description="Lịch sử thao tác thu chi, thành viên và phân quyền BQT."
-                    />
-                  }
-                />
+                <Route path="/logs" element={<AuditLogsPage />} />
                 <Route element={<ProtectedRoute requiredRole="leader" />}>
-                  <Route
-                    path="/admin"
-                    element={
-                      <RoutePlaceholder
-                        title="Phân quyền & Cài đặt"
-                        description="Duyệt tài khoản BQT, phân quyền chi tiết và cấu hình mức quỹ."
-                      />
-                    }
-                  />
+                  <Route path="/admin" element={<AdminSettingsPage />} />
                 </Route>
               </Route>
             </Route>
