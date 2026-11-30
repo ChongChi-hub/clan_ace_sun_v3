@@ -639,12 +639,30 @@ describe('Members Soft-Leave Management & Dua Top TTV Leaderboard', () => {
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it('ranks Top 3 members descending by total TTV points for selected year and disables +1/-1 buttons when can_manage_ttv is false', async () => {
+  it('defaults to current month, ranks Top 3 & table by selected period, and disables +1/-1 buttons when can_manage_ttv is false', async () => {
+    const user = userEvent.setup();
     activeProfile = makeProfile({ can_manage_ttv: false });
     window.location.hash = '#/ttv';
     render(<AppRoot />);
 
-    // Podium Top 1 = ACE_Bravo (10), Top 2 = ACE_Alpha (8), Top 3 = ACE_PendingLeave (4)
+    const currentMonth = new Date().getMonth() + 1;
+    const periodSelect = (await screen.findByLabelText(/Chọn kỳ xếp hạng/i)) as HTMLSelectElement;
+    expect(periodSelect.value).toBe(String(currentMonth));
+
+    // Switch to Month 2 -> ACE_PendingLeave (4 in T2) ranks #1 above ACE_Alpha (3 in T2) in both Podium and Table
+    await user.selectOptions(periodSelect, '2');
+    const podiumMonth2 = await screen.findByTestId('ttv-podium');
+    expect(podiumMonth2.textContent ?? '').toContain('ACE_PendingLeave');
+    expect((podiumMonth2.textContent ?? '').indexOf('ACE_PendingLeave')).toBeLessThan(
+      (podiumMonth2.textContent ?? '').indexOf('ACE_Alpha')
+    );
+
+    const tbodyRowsMonth2 = within(screen.getByRole('table')).getAllByRole('row').slice(1, -1);
+    expect(tbodyRowsMonth2[0]).toHaveTextContent('ACE_PendingLeave');
+    expect(tbodyRowsMonth2[1]).toHaveTextContent('ACE_Alpha');
+
+    // Switch to full year -> Podium Top 1 = ACE_Bravo (10), Top 2 = ACE_Alpha (8), Top 3 = ACE_PendingLeave (4)
+    await user.selectOptions(periodSelect, 'year');
     const podium = await screen.findByTestId('ttv-podium');
     const podiumText = podium.textContent ?? '';
     expect(podiumText).toContain('ACE_Bravo');

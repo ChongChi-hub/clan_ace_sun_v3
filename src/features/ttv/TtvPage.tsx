@@ -19,9 +19,14 @@ import { TtvPodium, type TtvPodiumEntry } from './TtvPodium';
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
+function getDefaultTtvMonth(year: number): number {
+  const now = new Date();
+  return year === now.getFullYear() ? now.getMonth() + 1 : 1;
+}
+
 /**
  * Đua Top TTV Leaderboard page (`/ttv`).
- * Displays Top 3 Podium (year or month scope) and sorted 12-month recruitment matrix with +1/-1/direct edit.
+ * Defaults to the current month's race, ranking Top 3 Podium and matrix rows by the selected month (or full year).
  */
 export function TtvPage() {
   const { selectedYear } = useAppShell();
@@ -35,10 +40,16 @@ export function TtvPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [podiumPeriod, setPodiumPeriod] = useState<'year' | number>('year');
+  const [podiumPeriod, setPodiumPeriod] = useState<'year' | number>(() =>
+    getDefaultTtvMonth(selectedYear)
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
   const [savingCellKeys, setSavingCellKeys] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setPodiumPeriod(getDefaultTtvMonth(selectedYear));
+  }, [selectedYear]);
 
   const mountedRef = useRef(true);
   const requestSeqRef = useRef(0);
@@ -127,8 +138,16 @@ export function TtvPage() {
     allRows.push({ member, monthCounts, yearTotal });
   }
 
-  // Sort matrix rows descending by yearTotal, tie-broken cleanly by sort_order then ingame_name
+  // Sort matrix rows descending by active month (or yearTotal when viewing full year)
+  const activeMonth = typeof podiumPeriod === 'number' ? podiumPeriod : null;
+  const getRowRankScore = (row: TtvMatrixRow) =>
+    activeMonth !== null ? (row.monthCounts.get(activeMonth) ?? 0) : row.yearTotal;
+
   allRows.sort((a, b) => {
+    const scoreDiff = getRowRankScore(b) - getRowRankScore(a);
+    if (scoreDiff !== 0) {
+      return scoreDiff;
+    }
     if (b.yearTotal !== a.yearTotal) {
       return b.yearTotal - a.yearTotal;
     }
@@ -139,28 +158,10 @@ export function TtvPage() {
   });
 
   // Podium entries (ranked over ALL eligible members, independent of table search filter)
-  const podiumEntries: TtvPodiumEntry[] = [...allRows]
-    .map((row) => ({
-      member: row.member,
-      yearTotal: row.yearTotal,
-      score:
-        podiumPeriod === 'year'
-          ? row.yearTotal
-          : (row.monthCounts.get(podiumPeriod) ?? 0),
-    }))
-    .sort((a, b) => {
-      if (b.score !== a.score) {
-        return b.score - a.score;
-      }
-      if (b.yearTotal !== a.yearTotal) {
-        return b.yearTotal - a.yearTotal;
-      }
-      if (a.member.sort_order !== b.member.sort_order) {
-        return a.member.sort_order - b.member.sort_order;
-      }
-      return a.member.ingame_name.localeCompare(b.member.ingame_name, 'vi');
-    })
-    .map(({ member, score }) => ({ member, score }));
+  const podiumEntries: TtvPodiumEntry[] = allRows.map((row) => ({
+    member: row.member,
+    score: getRowRankScore(row),
+  }));
 
   const periodLabel =
     podiumPeriod === 'year' ? `Cả năm ${selectedYear}` : `Tháng ${podiumPeriod}/${selectedYear}`;
@@ -255,7 +256,7 @@ export function TtvPage() {
             Đua Top TTV — Năm <span className="font-mono-data">{selectedYear}</span>
           </h1>
           <p className="mt-0.5 text-sm text-[var(--text-muted)]">
-            Bảng xếp hạng tuyển thành viên theo năm hoặc từng tháng; dữ liệu đồng bộ trực tiếp với thành tích T1–T12.
+            Bảng đua top tuyển thành viên theo từng tháng để xét thưởng; chọn tháng để xem xếp hạng &amp; Top 3 tương ứng.
           </p>
         </div>
 
@@ -269,12 +270,12 @@ export function TtvPage() {
                 setPodiumPeriod(val === 'year' ? 'year' : Number(val));
               }}
             >
-              <option value="year">Cả năm {selectedYear}</option>
               {MONTHS.map((m) => (
                 <option key={m} value={String(m)}>
                   Tháng {m}/{selectedYear}
                 </option>
               ))}
+              <option value="year">Cả năm {selectedYear}</option>
             </Select>
           </div>
 
@@ -332,6 +333,7 @@ export function TtvPage() {
             year={selectedYear}
             rows={filteredRows}
             refDate={refDate}
+            activeMonth={activeMonth}
             canManageTtv={canManageTtv}
             savingCellKeys={savingCellKeys}
             isFiltered={Boolean(normalizedQuery)}

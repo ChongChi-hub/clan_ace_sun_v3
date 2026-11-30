@@ -17,6 +17,7 @@ export interface TtvMatrixTableProps {
   year: number;
   rows: TtvMatrixRow[];
   refDate: Date;
+  activeMonth?: number | null;
   canManageTtv: boolean;
   savingCellKeys: Set<string>;
   isFiltered: boolean;
@@ -25,13 +26,14 @@ export interface TtvMatrixTableProps {
 }
 
 /**
- * 12-month Đua Top TTV Matrix (`T1..T12` + `Tổng Năm`) sorted descending by `Tổng Năm`.
+ * 12-month Đua Top TTV Matrix (`T1..T12` + `Tổng Năm`) sorted by the active month or yearly total.
  * Renders `+1`, `-1` (disabled at `0`), and direct integer edit controls gated by `can_manage_ttv`.
  */
 export function TtvMatrixTable({
   year,
   rows,
   refDate,
+  activeMonth = null,
   canManageTtv,
   savingCellKeys,
   isFiltered,
@@ -107,7 +109,10 @@ export function TtvMatrixTable({
                 <th
                   key={m}
                   scope="col"
-                  className="min-w-[104px] px-2 py-3 text-center font-mono-data font-semibold"
+                  className={cn(
+                    'min-w-[104px] px-2 py-3 text-center font-mono-data font-semibold',
+                    activeMonth === m && 'bg-[var(--brand-amber)]/15 text-[var(--brand-amber)]'
+                  )}
                 >
                   T{m}
                 </th>
@@ -184,7 +189,13 @@ export function TtvMatrixTable({
                         editingCell?.memberId === member.id && editingCell?.month === m;
 
                       return (
-                        <td key={m} className="px-1.5 py-2 text-center whitespace-nowrap">
+                        <td
+                          key={m}
+                          className={cn(
+                            'px-1.5 py-2 text-center whitespace-nowrap',
+                            activeMonth === m && 'bg-[var(--brand-amber)]/[0.04]'
+                          )}
+                        >
                           <div className="inline-flex items-center justify-center gap-1">
                             <button
                               type="button"
@@ -281,7 +292,11 @@ export function TtvMatrixTable({
                 {monthTotals.map((total, idx) => (
                   <td
                     key={idx + 1}
-                    className="px-2 py-3 text-center font-mono-data text-[var(--text-primary)]"
+                    className={cn(
+                      'px-2 py-3 text-center font-mono-data text-[var(--text-primary)]',
+                      activeMonth === idx + 1 &&
+                        'bg-[var(--brand-amber)]/15 font-bold text-[var(--brand-amber)]'
+                    )}
                   >
                     {total}
                   </td>
