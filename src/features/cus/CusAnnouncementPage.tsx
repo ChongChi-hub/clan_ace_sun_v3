@@ -1,5 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, Megaphone, RotateCcw, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  BookmarkPlus,
+  Check,
+  Copy,
+  History,
+  LayoutTemplate,
+  Megaphone,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
@@ -7,14 +18,20 @@ import { Select } from '../../components/ui/Select';
 import { Switch } from '../../components/ui/Switch';
 import { useToast } from '../../components/ui/Toast';
 import { cn } from '../../lib/cn';
+import { supabase } from '../../lib/supabase';
+import type { CusTemplate } from '../../types/database';
+import { useAuth } from '../auth/AuthContext';
 import {
   buildCusAnnouncementText,
+  CUS_BUILT_IN_TEMPLATES,
   CUS_MAP_PRESETS,
   CUS_MATCH_RULE_PRESETS,
   getDefaultCusForm,
   type CusAnnouncementForm,
+  type CusBuiltInTemplate,
   type CusMode,
 } from './cus-formatter';
+import { CusHistoryPanel } from './CusHistoryPanel';
 
 const CUS_DRAFT_STORAGE_KEY = 'clan-ace-sun-cus-draft-v1';
 
@@ -38,15 +55,44 @@ function loadInitialForm(): CusAnnouncementForm {
   }
 }
 
+type CusTab = 'builder' | 'history';
+
 /**
  * Custom Match Announcement Builder (`/cus`) accessible to all BQT (Leader, Co-Leader, QTV).
- * Pre-filled with CLAN ACE SUN's weekly Custom format for quick edits and 1-click box chat copy.
+ * Pre-filled with CLAN ACE SUN's weekly Custom format for quick edits, templates, and history settlement.
  */
 export function CusAnnouncementPage() {
+  const { profile } = useAuth();
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<CusTab>('builder');
   const [form, setForm] = useState<CusAnnouncementForm>(loadInitialForm);
   const [customPreview, setCustomPreview] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Saved templates from Supabase
+  const [savedTemplates, setSavedTemplates] = useState<CusTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [newTemplateName, setNewTemplateName] = useState('');
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
+
+  const loadTemplates = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('cus_templates')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && Array.isArray(data)) {
+        setSavedTemplates(data as CusTemplate[]);
+      }
+    } catch {
+      // Gracefully ignore if table isn't migrated yet or mocked in tests.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTemplates();
+  }, [loadTemplates]);
 
   useEffect(() => {
     try {
@@ -69,8 +115,160 @@ export function CusAnnouncementPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  const handleApplyBuiltInTemplate = (preset: CusBuiltInTemplate) => {
+    setCustomPreview(null);
+    setSelectedTemplateId('');
+    setForm((prev) => ({
+      ...prev,
+      ...preset.values,
+    }));
+    toast({
+      variant: 'info',
+      title: `Đã áp dụng mẫu "${preset.label}"`,
+      description: preset.description,
+    });
+  };
+
+  const handleSelectSavedTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    const tpl = savedTemplates.find((item) => item.id === templateId);
+    if (!tpl) return;
+
+    setCustomPreview(null);
+    setForm((prev) => ({
+      ...prev,
+      title: tpl.title,
+      openTime: tpl.open_time,
+      startTime: tpl.start_time,
+      mapName: tpl.map_name,
+      mode: tpl.mode,
+      matchRule: tpl.match_rule,
+      banRule: tpl.ban_rule,
+      penaltyText: tpl.penalty_text,
+      prize1: tpl.prize1,
+      prize2: tpl.prize2,
+      prize3: tpl.prize3,
+      prizeSpecial: tpl.prize_special,
+      enableBounty: tpl.enable_bounty,
+      bountyTarget: tpl.bounty_target,
+      bountyReason: tpl.bounty_reason,
+      bountyContact: tpl.bounty_contact,
+      bountyRewardHint: tpl.bounty_reward_hint,
+      rewardContact: tpl.reward_contact,
+      includeRules: tpl.include_rules,
+      rulesText: tpl.rules_text,
+    }));
+
+    toast({
+      variant: 'info',
+      title: `Đã tải mẫu "${tpl.name}"`,
+    });
+  };
+
+  const handleSaveAsTemplate = async () => {
+    const trimmedName = newTemplateName.trim();
+    if (!trimmedName) {
+      toast({
+        variant: 'error',
+        title: 'Chưa nhập tên mẫu',
+        description: 'Vui lòng nhập tên gợi nhớ để lưu vào Thư viện mẫu.',
+      });
+      return;
+    }
+
+    setSavingTemplate(true);
+    try {
+      const payload = {
+        name: trimmedName,
+        title: form.title,
+        open_time: form.openTime,
+        start_time: form.startTime,
+        map_name: form.mapName,
+        mode: form.mode,
+        match_rule: form.matchRule,
+        ban_rule: form.banRule,
+        penalty_text: form.penaltyText,
+        prize1: form.prize1,
+        prize2: form.prize2,
+        prize3: form.prize3,
+        prize_special: form.prizeSpecial,
+        enable_bounty: form.enableBounty,
+        bounty_target: form.bountyTarget,
+        bounty_reason: form.bountyReason,
+        bounty_contact: form.bountyContact,
+        bounty_reward_hint: form.bountyRewardHint,
+        reward_contact: form.rewardContact,
+        include_rules: form.includeRules,
+        rules_text: form.rulesText,
+        created_by: profile?.id ?? null,
+      };
+
+      const { data, error } = await supabase
+        .from('cus_templates')
+        .insert(payload)
+        .select('*')
+        .single();
+
+      if (error) {
+        toast({
+          variant: 'error',
+          title: 'Không thể lưu mẫu',
+          description: error.message,
+        });
+        return;
+      }
+
+      const created = data as CusTemplate;
+      setSavedTemplates((prev) => [created, ...prev]);
+      setSelectedTemplateId(created.id);
+      setNewTemplateName('');
+      toast({
+        variant: 'success',
+        title: `Đã lưu mẫu "${created.name}"`,
+      });
+    } catch {
+      toast({
+        variant: 'error',
+        title: 'Lỗi lưu mẫu thông báo',
+      });
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (templateId: string) => {
+    setDeletingTemplateId(templateId);
+    try {
+      const { error } = await supabase.from('cus_templates').delete().eq('id', templateId);
+      if (error) {
+        toast({
+          variant: 'error',
+          title: 'Không thể xoá mẫu',
+          description: error.message,
+        });
+        return;
+      }
+      setSavedTemplates((prev) => prev.filter((item) => item.id !== templateId));
+      if (selectedTemplateId === templateId) {
+        setSelectedTemplateId('');
+      }
+      toast({
+        variant: 'info',
+        title: 'Đã xoá mẫu đã lưu',
+      });
+    } catch {
+      toast({
+        variant: 'error',
+        title: 'Lỗi xoá mẫu thông báo',
+      });
+    } finally {
+      setDeletingTemplateId(null);
+    }
+  };
+
   const handleResetDefault = () => {
     setCustomPreview(null);
+    setSelectedTemplateId('');
     setForm(getDefaultCusForm());
     toast({
       variant: 'info',
@@ -110,23 +308,151 @@ export function CusAnnouncementPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={handleResetDefault}>
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Khôi phục mẫu gốc
-          </Button>
-          <Button type="button" variant="primary" size="sm" onClick={() => void handleCopy()}>
-            {copied ? (
-              <Check className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            )}
-            <span>{copied ? 'Đã copy!' : 'Copy thông báo'}</span>
-          </Button>
-        </div>
+        {activeTab === 'builder' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={handleResetDefault}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Khôi phục mẫu gốc
+            </Button>
+            <Button type="button" variant="primary" size="sm" onClick={() => void handleCopy()}>
+              {copied ? (
+                <Check className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{copied ? 'Đã copy!' : 'Copy thông báo'}</span>
+            </Button>
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+      {/* Tab switcher */}
+      <div
+        role="tablist"
+        aria-label="Chế độ Custom"
+        className="inline-flex w-fit flex-wrap gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'builder'}
+          onClick={() => setActiveTab('builder')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer',
+            activeTab === 'builder'
+              ? 'bg-[var(--brand-amber)]/15 text-[var(--brand-amber)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          )}
+        >
+          <LayoutTemplate className="h-4 w-4" aria-hidden="true" />
+          <span>Tạo thông báo &amp; Mẫu</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'history'}
+          onClick={() => setActiveTab('history')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer',
+            activeTab === 'history'
+              ? 'bg-[var(--brand-amber)]/15 text-[var(--brand-amber)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          )}
+        >
+          <History className="h-4 w-4" aria-hidden="true" />
+          <span>Lịch sử &amp; Chốt kết quả</span>
+        </button>
+      </div>
+
+      {activeTab === 'history' ? (
+        <CusHistoryPanel />
+      ) : (
+        <>
+          {/* Template Library Bar */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <LayoutTemplate className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
+                  <span>Thư viện mẫu thông báo</span>
+                </CardTitle>
+                <Badge variant="neutral">{savedTemplates.length} mẫu đã lưu</Badge>
+              </div>
+              <CardDescription>
+                Chọn nhanh các mẫu có sẵn hoặc lưu cấu hình hiện tại thành mẫu riêng trên hệ thống.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {CUS_BUILT_IN_TEMPLATES.map((preset) => (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleApplyBuiltInTemplate(preset)}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-3 lg:grid-cols-12 lg:items-end">
+                <div className="flex items-end gap-2 lg:col-span-6">
+                  <Select
+                    id="cus-saved-template-select"
+                    label="Mẫu đã lưu trên hệ thống"
+                    containerClassName="flex-1"
+                    value={selectedTemplateId}
+                    onChange={(e) => handleSelectSavedTemplate(e.target.value)}
+                  >
+                    <option value="">-- Chọn mẫu đã lưu ({savedTemplates.length}) --</option>
+                    {savedTemplates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name} ({tpl.mode} • {tpl.map_name})
+                      </option>
+                    ))}
+                  </Select>
+                  {selectedTemplateId && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="md"
+                      loading={deletingTemplateId === selectedTemplateId}
+                      onClick={() => void handleDeleteTemplate(selectedTemplateId)}
+                      aria-label="Xoá mẫu đang chọn"
+                      title="Xoá mẫu đang chọn"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end lg:col-span-6">
+                  <Input
+                    id="cus-new-template-name"
+                    label="Lưu form hiện tại thành mẫu mới"
+                    containerClassName="flex-1"
+                    value={newTemplateName}
+                    onChange={(e) => setNewTemplateName(e.target.value)}
+                    placeholder="vd: CUS cuối tuần Team Tỷ Tỷ"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    loading={savingTemplate}
+                    onClick={() => void handleSaveAsTemplate()}
+                  >
+                    <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+                    <span>Lưu thành mẫu</span>
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Form Builder */}
         <div className="flex flex-col gap-5 lg:col-span-7">
           <Card>
@@ -462,6 +788,8 @@ export function CusAnnouncementPage() {
           </CardContent>
         </Card>
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -37,6 +37,8 @@ import { LeaveClanModal } from './LeaveClanModal';
 import {
   CLAN_ROLES,
   getRoleBadgeVariant,
+  getStatusTagBadgeVariant,
+  MEMBER_STATUS_TAGS,
   MemberFormModal,
   parseIsoYearMonth,
   type MemberFormSubmitPayload,
@@ -44,6 +46,7 @@ import {
 
 type RosterTab = 'active' | 'left';
 type RoleFilter = 'all' | ClanRole;
+type TagFilter = 'all' | string;
 
 const DEFAULT_MONTHLY_FEE = 50000;
 
@@ -85,6 +88,7 @@ export function MembersPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [tagFilter, setTagFilter] = useState<TagFilter>('all');
 
   const [formModalState, setFormModalState] = useState<{
     open: boolean;
@@ -174,6 +178,9 @@ export function MembersPage() {
     if (roleFilter !== 'all' && member.clan_role !== roleFilter) {
       return false;
     }
+    if (tagFilter !== 'all' && !(member.status_tags ?? []).includes(tagFilter)) {
+      return false;
+    }
     if (normalizedQuery) {
       const haystacks = [
         member.ingame_name,
@@ -258,6 +265,7 @@ export function MembersPage() {
           clan_role: payload.clanRole,
           joined_at: payload.joinedAt,
           recruited_by_member_id: payload.recruitedByMemberId,
+          status_tags: payload.statusTags,
         })
         .eq('id', editingTarget.id)
         .select()
@@ -289,6 +297,7 @@ export function MembersPage() {
         clan_role: payload.clanRole,
         joined_at: payload.joinedAt,
         recruited_by_member_id: payload.recruitedByMemberId,
+        status_tags: payload.statusTags,
         is_active: true,
       })
       .select()
@@ -382,7 +391,7 @@ export function MembersPage() {
     }
   };
 
-  const isFiltered = Boolean(normalizedQuery || roleFilter !== 'all');
+  const isFiltered = Boolean(normalizedQuery || roleFilter !== 'all' || tagFilter !== 'all');
 
   return (
     <div className="flex flex-col gap-6">
@@ -530,6 +539,20 @@ export function MembersPage() {
               </option>
             ))}
           </Select>
+
+          <Select
+            aria-label="Lọc theo thẻ trạng thái"
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            className="sm:w-48"
+          >
+            <option value="all">Tất cả thẻ</option>
+            {MEMBER_STATUS_TAGS.map((tag) => (
+              <option key={tag} value={tag}>
+                {tag}
+              </option>
+            ))}
+          </Select>
         </div>
       </div>
 
@@ -622,18 +645,31 @@ export function MembersPage() {
                             <span className="font-semibold text-[var(--text-primary)] whitespace-nowrap">
                               {member.ingame_name}
                             </span>
-                            {leavingEndOfMonth && (
-                              <Badge
-                                variant="warning"
-                                className="w-fit text-[10px] px-1.5 py-0"
-                                title={
-                                  member.active_until
-                                    ? `Giữ hiển thị đến ${formatDateDisplay(member.active_until)}`
-                                    : undefined
-                                }
-                              >
-                                Rời cuối tháng
-                              </Badge>
+                            {(leavingEndOfMonth || (member.status_tags && member.status_tags.length > 0)) && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                {leavingEndOfMonth && (
+                                  <Badge
+                                    variant="warning"
+                                    className="w-fit text-[10px] px-1.5 py-0"
+                                    title={
+                                      member.active_until
+                                        ? `Giữ hiển thị đến ${formatDateDisplay(member.active_until)}`
+                                        : undefined
+                                    }
+                                  >
+                                    Rời cuối tháng
+                                  </Badge>
+                                )}
+                                {(member.status_tags ?? []).map((tag) => (
+                                  <Badge
+                                    key={tag}
+                                    variant={getStatusTagBadgeVariant(tag)}
+                                    className="w-fit text-[10px] px-1.5 py-0"
+                                  >
+                                    {tag}
+                                  </Badge>
+                                ))}
+                              </div>
                             )}
                           </div>
                         </td>

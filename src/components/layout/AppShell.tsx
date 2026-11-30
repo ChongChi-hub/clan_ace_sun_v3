@@ -14,10 +14,10 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageCircle,
   Moon,
   Receipt,
   ScrollText,
-  Shield,
   ShieldCheck,
   Sun,
   Trophy,
@@ -29,6 +29,7 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Select } from '../ui/Select';
 import { useAuth } from '../../features/auth/AuthContext';
+import { useChat } from '../../features/chat/ChatContext';
 import { cn } from '../../lib/cn';
 import type { UserRole } from '../../types/database';
 
@@ -86,6 +87,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/ttv', label: 'Đua Top TTV', icon: Trophy },
   { to: '/members', label: 'Thành viên', icon: Users },
   { to: '/cus', label: 'Thông báo CUS', icon: Megaphone },
+  { to: '/chat', label: 'Chat BQT', icon: MessageCircle },
   { to: '/logs', label: 'Nhật ký Log', icon: ScrollText },
   { to: '/admin', label: 'Phân quyền & Cài đặt', icon: ShieldCheck, leaderOnly: true },
 ];
@@ -97,12 +99,14 @@ function SidebarNav({
   isLeader: boolean;
   onNavigate?: () => void;
 }) {
+  const { unreadCount } = useChat();
   const visibleItems = NAV_ITEMS.filter((item) => !item.leaderOnly || isLeader);
 
   return (
     <nav aria-label="Điều hướng chính" className="flex flex-col gap-1 px-3 py-4">
       {visibleItems.map((item) => {
         const Icon = item.icon;
+        const showUnread = item.to === '/chat' && unreadCount > 0;
         return (
           <NavLink
             key={item.to}
@@ -119,7 +123,12 @@ function SidebarNav({
             }
           >
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{item.label}</span>
+            <span className="truncate flex-1">{item.label}</span>
+            {showUnread && (
+              <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-[var(--brand-amber)] px-1.5 text-[11px] font-bold text-slate-950">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </NavLink>
         );
       })}
@@ -170,9 +179,11 @@ function HeaderClock() {
 function BrandMark() {
   return (
     <div className="flex items-center gap-3 px-4 py-4 border-b border-[var(--border-subtle)]">
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--status-warning-bg)] text-[var(--brand-amber)]">
-        <Shield className="h-5 w-5" aria-hidden="true" />
-      </span>
+      <img
+        src="./icons/icon-192.png"
+        alt="CLAN ACE SUN Logo"
+        className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-[var(--brand-amber)]/40"
+      />
       <div className="min-w-0">
         <p className="font-mono text-sm font-bold tracking-wider text-[var(--text-primary)] truncate">
           CLAN ACE SUN
@@ -239,9 +250,11 @@ export function AppShell({ children }: { children?: ReactNode }) {
             >
               <div className="flex items-center justify-between pr-3 border-b border-[var(--border-subtle)]">
                 <div className="flex items-center gap-3 px-4 py-4">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--status-warning-bg)] text-[var(--brand-amber)]">
-                    <Shield className="h-5 w-5" aria-hidden="true" />
-                  </span>
+                  <img
+                    src="./icons/icon-192.png"
+                    alt="CLAN ACE SUN Logo"
+                    className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-[var(--brand-amber)]/40"
+                  />
                   <DialogPrimitive.Title className="font-mono text-sm font-bold tracking-wider">
                     CLAN ACE SUN
                   </DialogPrimitive.Title>

@@ -1,5 +1,15 @@
-import { useDeferredValue, useState } from 'react';
-import { ClipboardList, Loader2, RefreshCw, Search } from 'lucide-react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ClipboardList,
+  Copy,
+  Download,
+  Filter,
+  Loader2,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { useAppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -12,7 +22,9 @@ import {
   isMemberInActiveRoster,
   isMemberVisibleInYearMatrix,
 } from '../../lib/clan-rules';
+import { exportElementToPng } from '../../lib/export-png';
 import { formatVnd } from '../../lib/format';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { ClanRole, EntryType, FundEntry, Member } from '../../types/database';
 import { useAuth } from '../auth/AuthContext';
 import { hasPermission } from '../auth/permissions';
@@ -33,6 +45,23 @@ const CLAN_ROLES: ClanRole[] = [
   'Thành viên chính thức',
   'Thành viên',
 ];
+
+const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+
+function toLocalYmd(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getCurrentWeekBounds(now: Date): { start: string; end: string } {
+  const day = now.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  return { start: toLocalYmd(monday), end: toLocalYmd(sunday) };
+}
 
 /**
  * Main Fund Dashboard & Monthly Income Matrix page (`/`).
@@ -65,6 +94,12 @@ export function FundDashboardPage() {
   const deferredSearch = useDeferredValue(searchQuery);
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [selectedMonth, setSelectedMonth] = useState<number>(() => new Date().getMonth() + 1);
+  const [onlyUnpaidMonth, setOnlyUnpaidMonth] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [hasCusThisWeek, setHasCusThisWeek] = useState<boolean | null>(null);
+  const matrixRef = useRef<HTMLDivElement | null>(null);
 
   const [cellModalState, setCellModalState] = useState<{
     open: boolean;
@@ -87,6 +122,61 @@ export function FundDashboardPage() {
   const now = new Date();
   const refDate = getLocalCalendarUtcMidnight();
   const defaultReportMonth = selectedYear === now.getFullYear() ? now.getMonth() + 1 : 1;
+  const targetMonth = selectedMonth;
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+
+    async function loadBqtReminders() {
+      if (profile?.role === 'leader') {
+        try {
+          const { count, data, error: pendingErr } = await supabase
+            .from('profiles')
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'pending');
+          if (!cancelled && !pendingErr) {
+            const nextCount =
+              typeof count === 'number' ? count : Array.isArray(data) ? data.length : 0;
+            setPendingCount(nextCount);
+          }
+        } catch {
+          // Ignore reminder errors
+        }
+      } else if (!cancelled) {
+        setPendingCount(0);
+      }
+
+      try {
+        const { data: cusRows, error: cusErr } = await supabase
+          .from('cus_events')
+          .select('id, event_date')
+          .order('event_date', { ascending: false })
+          .range(0, 19);
+        if (!cancelled) {
+          if (cusErr || !Array.isArray(cusRows)) {
+            setHasCusThisWeek(null);
+          } else {
+            const { start, end } = getCurrentWeekBounds(new Date());
+            const found = cusRows.some((ev) => {
+              const d = typeof ev.event_date === 'string' ? ev.event_date.slice(0, 10) : '';
+              return d >= start && d <= end;
+            });
+            setHasCusThisWeek(found);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setHasCusThisWeek(null);
+        }
+      }
+    }
+
+    void loadBqtReminders();
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.role]);
 
   // Derive KPIs during render
   const kpis = computeFundSummary({
@@ -149,6 +239,13 @@ export function FundDashboardPage() {
       };
     });
 
+  const unpaidActiveRows = allYearRows.filter(
+    (row) =>
+      isMemberInActiveRoster(row.member, refDate) &&
+      isMemberBillableForMonth(row.member, selectedYear, targetMonth) &&
+      (row.monthlyEntries.get(targetMonth)?.amount ?? 0) === 0
+  );
+
   const filteredRows = allYearRows.filter((row) => {
     const { member } = row;
     if (normalizedQuery) {
@@ -162,6 +259,16 @@ export function FundDashboardPage() {
 
     if (roleFilter !== 'all' && member.clan_role !== roleFilter) {
       return false;
+    }
+
+    if (onlyUnpaidMonth) {
+      const isUnpaidTarget =
+        isMemberInActiveRoster(member, refDate) &&
+        isMemberBillableForMonth(member, selectedYear, targetMonth) &&
+        (row.monthlyEntries.get(targetMonth)?.amount ?? 0) === 0;
+      if (!isUnpaidTarget) {
+        return false;
+      }
     }
 
     if (statusFilter === 'active') {
@@ -181,7 +288,60 @@ export function FundDashboardPage() {
     return true;
   });
 
-  const isFiltered = Boolean(normalizedQuery) || roleFilter !== 'all' || statusFilter !== 'all';
+  const isFiltered =
+    Boolean(normalizedQuery) || roleFilter !== 'all' || statusFilter !== 'all' || onlyUnpaidMonth;
+
+  const handleCopyReminder = async () => {
+    const message =
+      unpaidActiveRows.length === 0
+        ? `[CLAN ACE SUN] QUỸ THÁNG ${targetMonth}/${selectedYear}: Tất cả thành viên hoạt động đã đóng quỹ!`
+        : [
+            `[CLAN ACE SUN] NHẮC ĐÓNG QUỸ THÁNG ${targetMonth}/${selectedYear}`,
+            `Mức quỹ: ${formatVnd(settings.monthly_fund_amount)}/tháng`,
+            `Còn ${unpaidActiveRows.length} thành viên chưa đóng:`,
+            ...unpaidActiveRows.map((row, idx) => `${idx + 1}. ${row.member.ingame_name}`),
+            'Anh em thu xếp đóng quỹ giúp BQT nhé!',
+          ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(message);
+      toast({
+        variant: 'success',
+        title: 'Đã copy tin nhắn nhắc đóng quỹ',
+        description:
+          unpaidActiveRows.length === 0
+            ? `Tháng ${targetMonth}/${selectedYear} không còn thành viên nợ quỹ.`
+            : `Đã sao chép danh sách ${unpaidActiveRows.length} thành viên chưa đóng tháng ${targetMonth}.`,
+      });
+    } catch {
+      toast({
+        variant: 'error',
+        title: 'Không thể sao chép',
+        description: 'Trình duyệt không cho phép truy cập clipboard.',
+      });
+    }
+  };
+
+  const handleExportPng = async () => {
+    if (!matrixRef.current) return;
+    setExportingPng(true);
+    try {
+      await exportElementToPng(matrixRef.current, `quy-clan-${selectedYear}.png`);
+      toast({
+        variant: 'success',
+        title: 'Đã tải ảnh PNG',
+        description: `Đã xuất bảng quỹ năm ${selectedYear}.`,
+      });
+    } catch {
+      toast({
+        variant: 'error',
+        title: 'Xuất ảnh thất bại',
+        description: 'Không thể tạo ảnh PNG từ ma trận thu quỹ.',
+      });
+    } finally {
+      setExportingPng(false);
+    }
+  };
 
   // Resolve fresh entry references for open modals
   const activeCellEntry =
@@ -206,8 +366,69 @@ export function FundDashboardPage() {
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
     : [];
 
+  const showUnpaidReminder = !loading && unpaidActiveRows.length > 0;
+  const showPendingReminder = profile?.role === 'leader' && pendingCount > 0;
+  const showCusReminder = hasCusThisWeek === false;
+  const showReminderStrip = showUnpaidReminder || showPendingReminder || showCusReminder;
+
   return (
     <div className="flex flex-col gap-5">
+      {showReminderStrip && (
+        <div
+          role="region"
+          aria-label="Nhắc việc BQT"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[var(--brand-amber)]/35 bg-[var(--brand-amber)]/10 px-4 py-2.5 text-xs text-[var(--text-primary)]"
+        >
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--brand-amber-strong)]">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Nhắc việc BQT:
+          </span>
+
+          {showUnpaidReminder && (
+            <div className="flex items-center gap-2">
+              <span>
+                Còn <strong className="font-mono-data">{unpaidActiveRows.length}</strong> thành viên
+                chưa đóng quỹ tháng {targetMonth}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOnlyUnpaidMonth(true)}
+                className="font-semibold text-[var(--brand-amber-strong)] underline-offset-2 hover:underline cursor-pointer"
+              >
+                Lọc chưa đóng
+              </button>
+            </div>
+          )}
+
+          {showPendingReminder && (
+            <div className="flex items-center gap-2">
+              <span>
+                Có <strong className="font-mono-data">{pendingCount}</strong> tài khoản BQT đang chờ
+                duyệt
+              </span>
+              <Link
+                to="/admin"
+                className="font-semibold text-[var(--brand-cobalt-strong)] underline-offset-2 hover:underline"
+              >
+                Duyệt ngay
+              </Link>
+            </div>
+          )}
+
+          {showCusReminder && (
+            <div className="flex items-center gap-2">
+              <span>Tuần này chưa chốt/lưu kết quả Custom</span>
+              <Link
+                to="/cus"
+                className="font-semibold text-[var(--brand-cobalt-strong)] underline-offset-2 hover:underline"
+              >
+                Mở trang Custom
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
@@ -222,7 +443,7 @@ export function FundDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="ghost"
@@ -233,6 +454,16 @@ export function FundDashboardPage() {
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span className="hidden sm:inline">Làm mới</span>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={() => void handleExportPng()}
+            disabled={exportingPng || loading}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            <span>{exportingPng ? 'Đang xuất...' : 'Tải ảnh PNG'}</span>
           </Button>
           <Button type="button" variant="primary" size="md" onClick={() => setQuickReportOpen(true)}>
             <ClipboardList className="h-4 w-4" aria-hidden="true" />
@@ -247,48 +478,89 @@ export function FundDashboardPage() {
         openingBalance={settings.opening_balance}
       />
 
-      {/* Toolbar: Search + Role Filter + Status Filter */}
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 sm:grid-cols-2 lg:grid-cols-12">
-        <div className="relative sm:col-span-2 lg:col-span-6">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-            aria-hidden="true"
-          />
-          <Input
-            aria-label="Tìm kiếm thành viên"
-            placeholder="Tìm tên Ingame, ID Game hoặc Facebook..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
-          />
+      {/* Toolbar: Search + Role Filter + Status Filter + Smart Reminder Controls */}
+      <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="relative sm:col-span-2 lg:col-span-6">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <Input
+              aria-label="Tìm kiếm thành viên"
+              placeholder="Tìm tên Ingame, ID Game hoặc Facebook..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
+          <div className="lg:col-span-3">
+            <Select
+              aria-label="Lọc theo chức vụ"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as RoleFilter)}
+            >
+              <option value="all">Tất cả chức vụ</option>
+              {CLAN_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="lg:col-span-3">
+            <Select
+              aria-label="Lọc theo trạng thái"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            >
+              <option value="all">Tất cả trạng thái</option>
+              <option value="active">Đang hoạt động</option>
+              <option value="unpaid_current">Chưa đóng đủ T{defaultReportMonth}</option>
+              <option value="left">Đã rời clan</option>
+            </Select>
+          </div>
         </div>
 
-        <div className="lg:col-span-3">
-          <Select
-            aria-label="Lọc theo chức vụ"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as RoleFilter)}
-          >
-            <option value="all">Tất cả chức vụ</option>
-            {CLAN_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {role}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+          <div className="w-36">
+            <Select
+              aria-label="Chọn tháng nhắc quỹ"
+              value={String(targetMonth)}
+              onChange={(e) => setSelectedMonth(Number(e.target.value))}
+            >
+              {MONTHS.map((m) => (
+                <option key={m} value={m}>
+                  Tháng {m}
+                </option>
+              ))}
+            </Select>
+          </div>
 
-        <div className="lg:col-span-3">
-          <Select
-            aria-label="Lọc theo trạng thái"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+          <Button
+            type="button"
+            variant={onlyUnpaidMonth ? 'primary' : 'secondary'}
+            size="sm"
+            aria-pressed={onlyUnpaidMonth}
+            onClick={() => setOnlyUnpaidMonth((prev) => !prev)}
           >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="active">Đang hoạt động</option>
-            <option value="unpaid_current">Chưa đóng đủ T{defaultReportMonth}</option>
-            <option value="left">Đã rời clan</option>
-          </Select>
+            <Filter className="h-4 w-4" aria-hidden="true" />
+            <span>
+              Chưa đóng tháng {targetMonth} ({unpaidActiveRows.length})
+            </span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleCopyReminder()}
+          >
+            <Copy className="h-4 w-4" aria-hidden="true" />
+            <span>Copy nhắc đóng quỹ</span>
+          </Button>
         </div>
       </div>
 
@@ -316,6 +588,9 @@ export function FundDashboardPage() {
           monthlyFee={settings.monthly_fund_amount}
           refDate={refDate}
           isFiltered={isFiltered}
+          selectedMonth={targetMonth}
+          onSelectMonth={setSelectedMonth}
+          containerRef={matrixRef}
           onSelectMonthCell={(member, month, entry) =>
             setCellModalState({
               open: true,

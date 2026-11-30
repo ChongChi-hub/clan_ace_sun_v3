@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, LogIn, Shield } from 'lucide-react';
-import { Navigate } from 'react-router-dom';
+import { Eye, EyeOff, LogIn } from 'lucide-react';
+import { Link, Navigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
@@ -56,9 +56,11 @@ export function LoginPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="gap-2">
           <div className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--status-warning-bg)] text-[var(--brand-amber)]">
-              <Shield className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <img
+              src="./icons/icon-192.png"
+              alt="CLAN ACE SUN Logo"
+              className="h-11 w-11 shrink-0 rounded-lg object-cover ring-1 ring-[var(--brand-amber)]/40"
+            />
             <div>
               <h1 className="font-mono text-lg font-bold tracking-wide text-[var(--text-primary)]">
                 CLAN ACE SUN
@@ -144,6 +146,15 @@ export function LoginPage() {
             <p className="text-center text-xs text-[var(--text-muted)]">
               Tài khoản BQT nội bộ do Leader cấp sẵn.
             </p>
+
+            <div className="border-t border-[var(--border-subtle)] pt-3 text-center">
+              <Link
+                to="/public"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-amber)] hover:underline"
+              >
+                Thành viên xem báo cáo minh bạch (Không cần đăng nhập) →
+              </Link>
+            </div>
           </form>
         </CardContent>
       </Card>

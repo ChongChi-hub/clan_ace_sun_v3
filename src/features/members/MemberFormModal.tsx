@@ -10,6 +10,7 @@ import {
 } from '../../components/ui/Dialog';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
+import { cn } from '../../lib/cn';
 import { safeExternalUrl } from '../../lib/format';
 import type { ClanRole, Member } from '../../types/database';
 
@@ -20,6 +21,21 @@ export const CLAN_ROLES: readonly ClanRole[] = [
   'Thành viên chính thức',
   'Thành viên',
 ] as const;
+
+export const MEMBER_STATUS_TAGS = [
+  'Nghỉ phép dài hạn',
+  'TVM chưa đổi tên',
+  'Nhắc đóng phạt',
+] as const;
+
+export type MemberStatusTag = (typeof MEMBER_STATUS_TAGS)[number];
+
+export function getStatusTagBadgeVariant(tag: string) {
+  if (tag === 'Nghỉ phép dài hạn') return 'cobalt' as const;
+  if (tag === 'TVM chưa đổi tên') return 'warning' as const;
+  if (tag === 'Nhắc đóng phạt') return 'danger' as const;
+  return 'neutral' as const;
+}
 
 export function getRoleBadgeVariant(role: ClanRole) {
   if (role === 'Leader') return 'warning' as const;
@@ -52,6 +68,7 @@ export interface MemberFormSubmitPayload {
   joinedAt: string;
   recruitedByMemberId: string | null;
   incrementRecruiterTtv: boolean;
+  statusTags: string[];
 }
 
 export interface MemberFormModalProps {
@@ -84,6 +101,7 @@ export function MemberFormModal({
   const [joinedAt, setJoinedAt] = useState(getLocalIsoDate);
   const [recruitedByMemberId, setRecruitedByMemberId] = useState('');
   const [incrementRecruiterTtv, setIncrementRecruiterTtv] = useState(true);
+  const [statusTags, setStatusTags] = useState<string[]>([]);
 
   const [ingameError, setIngameError] = useState<string | undefined>();
   const [gameIdError, setGameIdError] = useState<string | undefined>();
@@ -105,6 +123,7 @@ export function MemberFormModal({
       setJoinedAt(member.joined_at);
       setRecruitedByMemberId(member.recruited_by_member_id ?? '');
       setIncrementRecruiterTtv(false);
+      setStatusTags(member.status_tags ?? []);
     } else {
       setIngameName('');
       setGameId('');
@@ -114,6 +133,7 @@ export function MemberFormModal({
       setJoinedAt(getLocalIsoDate());
       setRecruitedByMemberId('');
       setIncrementRecruiterTtv(true);
+      setStatusTags([]);
     }
     setIngameError(undefined);
     setGameIdError(undefined);
@@ -133,6 +153,12 @@ export function MemberFormModal({
       : null;
   const { year: joinYear, month: joinMonth } = parseIsoYearMonth(joinedAt);
   const showAutoTtvOption = !isEditing && canManageTtv && recruitedByMemberId.trim() !== '';
+
+  const toggleStatusTag = (tag: string) => {
+    setStatusTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+    );
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -188,6 +214,7 @@ export function MemberFormModal({
         joinedAt: trimmedJoinedAt,
         recruitedByMemberId: recruitedByMemberId || null,
         incrementRecruiterTtv: showAutoTtvOption && incrementRecruiterTtv,
+        statusTags,
       });
       onOpenChange(false);
     } catch (err) {
@@ -316,6 +343,37 @@ export function MemberFormModal({
               </span>
             </label>
           )}
+
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
+              Thẻ trạng thái (tuỳ chọn)
+            </span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Thẻ trạng thái">
+              {MEMBER_STATUS_TAGS.map((tag) => {
+                const selected = statusTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => toggleStatusTag(tag)}
+                    className={cn(
+                      'inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
+                      selected
+                        ? tag === 'Nhắc đóng phạt'
+                          ? 'border-[var(--status-unpaid)]/50 bg-[var(--status-unpaid-bg)] text-[var(--status-unpaid)]'
+                          : tag === 'TVM chưa đổi tên'
+                            ? 'border-[var(--status-warning)]/50 bg-[var(--status-warning-bg)] text-[var(--status-warning)]'
+                            : 'border-[var(--brand-cobalt)]/50 bg-[var(--brand-cobalt)]/15 text-[var(--brand-cobalt-strong)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    )}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <DialogFooter>
             <Button

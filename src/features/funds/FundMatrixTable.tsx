@@ -1,5 +1,7 @@
-import { ExternalLink } from 'lucide-react';
+import { useEffect, useState, type RefObject } from 'react';
+import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { isMemberBillableForMonth, isMemberInActiveRoster } from '../../lib/clan-rules';
 import { cn } from '../../lib/cn';
 import { formatVnd, safeExternalUrl } from '../../lib/format';
@@ -23,6 +25,9 @@ export interface FundMatrixTableProps {
   monthlyFee: number;
   refDate: Date;
   isFiltered: boolean;
+  selectedMonth?: number;
+  onSelectMonth?: (month: number) => void;
+  containerRef?: RefObject<HTMLDivElement | null>;
   onSelectMonthCell: (member: Member, month: number, entry: FundEntry | null) => void;
   onSelectDonationFineCell: (
     member: Member,
@@ -37,6 +42,27 @@ function getRoleBadgeVariant(role: ClanRole) {
   return 'neutral' as const;
 }
 
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = window.matchMedia('(max-width: 767px)');
+    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    setIsMobile(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  return isMobile;
+}
+
 /**
  * Dense sticky-column Fund Income Matrix (`STT`, `Tên Ingame`, `ID Game`, `Facebook`, `Chức vụ`,
  * `T1..T12`, `Ủng hộ`, `Tiền phạt`, `Tổng đóng góp`) with a reconciled `TỔNG CỘNG` footer row.
@@ -47,9 +73,23 @@ export function FundMatrixTable({
   monthlyFee,
   refDate,
   isFiltered,
+  selectedMonth,
+  onSelectMonth,
+  containerRef,
   onSelectMonthCell,
   onSelectDonationFineCell,
 }: FundMatrixTableProps) {
+  const isMobile = useIsMobileViewport();
+  const [localMonth, setLocalMonth] = useState(() => new Date().getMonth() + 1);
+  const activeMonth = selectedMonth ?? localMonth;
+  const setActiveMonth = (nextMonth: number) => {
+    if (onSelectMonth) {
+      onSelectMonth(nextMonth);
+    } else {
+      setLocalMonth(nextMonth);
+    }
+  };
+
   // Derive column totals during render without useEffect state duplication
   const monthTotals = new Array<number>(12).fill(0);
   let totalDonation = 0;
@@ -66,8 +106,97 @@ export function FundMatrixTable({
   }
 
   return (
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] overflow-hidden">
-      <div className="overflow-x-auto">
+    <div
+      ref={containerRef}
+      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] overflow-hidden"
+    >
+      {isMobile && (
+        <div className="md:hidden">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setActiveMonth(activeMonth <= 1 ? 12 : activeMonth - 1)}
+              aria-label="Tháng trước"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            <div className="text-center">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                Tháng {activeMonth}/{year}
+              </p>
+              <p className="font-mono-data text-[11px] text-[var(--text-muted)]">
+                Tổng tháng: {formatVnd(monthTotals[activeMonth - 1] ?? 0)}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setActiveMonth(activeMonth >= 12 ? 1 : activeMonth + 1)}
+              aria-label="Tháng sau"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
+
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {rows.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">
+                {isFiltered
+                  ? 'Không tìm thấy thành viên nào khớp bộ lọc hiện tại.'
+                  : `Chưa có thành viên nào trong bảng thu quỹ năm ${year}.`}
+              </p>
+            ) : (
+              rows.map((row) => {
+                const { member } = row;
+                const entry = row.monthlyEntries.get(activeMonth) ?? null;
+                const billable = isMemberBillableForMonth(member, year, activeMonth);
+                const isPaidFull = Boolean(entry && entry.amount >= monthlyFee);
+                const isUnderpaid = Boolean(entry && entry.amount < monthlyFee);
+
+                return (
+                  <div
+                    key={member.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate font-medium text-sm text-[var(--text-primary)]">
+                          {member.ingame_name}
+                        </span>
+                        <Badge variant={getRoleBadgeVariant(member.clan_role)}>
+                          {member.clan_role}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {isPaidFull && <Badge variant="success">Đã đóng ({formatVnd(entry!.amount)})</Badge>}
+                        {isUnderpaid && (
+                          <Badge variant="warning">Đóng thiếu ({formatVnd(entry!.amount)})</Badge>
+                        )}
+                        {!entry && billable && <Badge variant="danger">Chưa đóng</Badge>}
+                        {!entry && !billable && <Badge variant="neutral">Chưa tính phí</Badge>}
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant={isPaidFull ? 'secondary' : 'primary'}
+                      size="sm"
+                      onClick={() => onSelectMonthCell(member, activeMonth, entry)}
+                    >
+                      {entry ? 'Xem / Sửa' : 'Thu quỹ'}
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
