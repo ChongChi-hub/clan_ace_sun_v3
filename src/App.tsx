@@ -5,6 +5,7 @@ import { ToastProvider } from './components/ui/Toast';
 import { AuthProvider } from './features/auth/AuthContext';
 import { LoginPage } from './features/auth/LoginPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { ExpensesPage } from './features/expenses/ExpensesPage';
 import { FundDashboardPage } from './features/funds/FundDashboardPage';
 
 function RoutePlaceholder({ title, description }: { title: string; description: string }) {
@@ -37,15 +38,7 @@ export function AppRoot() {
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
                 <Route path="/" element={<FundDashboardPage />} />
-                <Route
-                  path="/expenses"
-                  element={
-                    <RoutePlaceholder
-                      title="Chi quỹ & Bill"
-                      description="Quản lý các khoản chi Clan và lưu trữ ảnh hóa đơn đối soát."
-                    />
-                  }
-                />
+                <Route path="/expenses" element={<ExpensesPage />} />
                 <Route
                   path="/ttv"
                   element={
