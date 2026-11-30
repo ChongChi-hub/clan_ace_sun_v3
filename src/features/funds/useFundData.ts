@@ -9,6 +9,30 @@ const DEFAULT_SETTINGS: ClanSettings = {
   updated_at: '',
 };
 
+const PAGE_SIZE = 1000;
+
+/** Fetches all PostgREST pages using `.range()` so queries never silently truncate at 1,000 rows. */
+async function fetchAllPages<T>(
+  fetchPage: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: unknown; error: { message?: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const res = await fetchPage(from, from + PAGE_SIZE - 1);
+    if (res?.error) {
+      throw new Error(res.error.message || 'Không thể tải dữ liệu quỹ.');
+    }
+    const page = Array.isArray(res?.data) ? (res.data as T[]) : [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) {
+      break;
+    }
+  }
+  return rows;
+}
+
 /** Returns a Date anchored at UTC midnight of the user's current local calendar date. */
 export function getLocalCalendarUtcMidnight(): Date {
   const now = new Date();
@@ -91,53 +115,71 @@ export function useFundData(selectedYear: number): UseFundDataResult {
 
     try {
       const [
-        membersRes,
-        yearEntriesRes,
-        yearExpensesRes,
+        membersData,
+        yearEntriesData,
+        yearExpensesData,
         settingsRes,
-        allEntriesRes,
-        allExpensesRes,
+        allEntriesData,
+        allExpensesData,
       ] = await Promise.all([
-        supabase
-          .from('members')
-          .select('*')
-          .order('sort_order', { ascending: true })
-          .order('ingame_name', { ascending: true }),
-        supabase.from('fund_entries').select('*').eq('year', selectedYear),
-        supabase.from('expenses').select('*').eq('year', selectedYear),
+        fetchAllPages<Member>((from, to) =>
+          supabase
+            .from('members')
+            .select('*')
+            .order('sort_order', { ascending: true })
+            .order('ingame_name', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
+        fetchAllPages<FundEntry>((from, to) =>
+          supabase
+            .from('fund_entries')
+            .select('*')
+            .eq('year', selectedYear)
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
+        fetchAllPages<Expense>((from, to) =>
+          supabase
+            .from('expenses')
+            .select('*')
+            .eq('year', selectedYear)
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
         supabase.from('clan_settings').select('*').eq('id', 1).maybeSingle(),
-        supabase.from('fund_entries').select('amount'),
-        supabase.from('expenses').select('amount'),
+        fetchAllPages<{ amount: number }>((from, to) =>
+          supabase
+            .from('fund_entries')
+            .select('amount')
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
+        fetchAllPages<{ amount: number }>((from, to) =>
+          supabase
+            .from('expenses')
+            .select('amount')
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
       ]);
 
       if (!mountedRef.current || seq !== requestSeqRef.current) {
         return;
       }
 
-      const firstError =
-        membersRes?.error ??
-        yearEntriesRes?.error ??
-        yearExpensesRes?.error ??
-        settingsRes?.error ??
-        allEntriesRes?.error ??
-        allExpensesRes?.error;
-
-      if (firstError) {
-        setError(firstError.message || 'Không thể tải dữ liệu quỹ.');
+      if (settingsRes?.error) {
+        setError(settingsRes.error.message || 'Không thể tải dữ liệu quỹ.');
         setLoading(false);
         return;
       }
 
-      setMembers(Array.isArray(membersRes?.data) ? (membersRes.data as Member[]) : []);
-      setYearEntries(
-        Array.isArray(yearEntriesRes?.data) ? (yearEntriesRes.data as FundEntry[]) : []
-      );
-      setYearExpenses(
-        Array.isArray(yearExpensesRes?.data) ? (yearExpensesRes.data as Expense[]) : []
-      );
+      setMembers(membersData);
+      setYearEntries(yearEntriesData);
+      setYearExpenses(yearExpensesData);
       setSettings((settingsRes?.data as ClanSettings | null) ?? DEFAULT_SETTINGS);
-      setAllTimeIncome(sumAmounts(allEntriesRes?.data as Array<{ amount: number }> | null));
-      setAllTimeExpense(sumAmounts(allExpensesRes?.data as Array<{ amount: number }> | null));
+      setAllTimeIncome(sumAmounts(allEntriesData));
+      setAllTimeExpense(sumAmounts(allExpensesData));
       setLoading(false);
     } catch (err) {
       if (!mountedRef.current || seq !== requestSeqRef.current) {

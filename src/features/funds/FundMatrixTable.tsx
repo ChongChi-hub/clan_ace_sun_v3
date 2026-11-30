@@ -2,7 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { isMemberBillableForMonth, isMemberInActiveRoster } from '../../lib/clan-rules';
 import { cn } from '../../lib/cn';
-import { formatVnd } from '../../lib/format';
+import { formatVnd, safeExternalUrl } from '../../lib/format';
 import type { ClanRole, EntryType, FundEntry, Member } from '../../types/database';
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
@@ -139,6 +139,7 @@ export function FundMatrixTable({
                 const { member } = row;
                 const activeInRoster = isMemberInActiveRoster(member, refDate);
                 const leavingEndOfMonth = !member.is_active && activeInRoster;
+                const safeFacebookUrl = safeExternalUrl(member.facebook_url);
 
                 return (
                   <tr
@@ -172,9 +173,9 @@ export function FundMatrixTable({
                     </td>
 
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      {member.facebook_url ? (
+                      {safeFacebookUrl ? (
                         <a
-                          href={member.facebook_url}
+                          href={safeFacebookUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-[var(--brand-cobalt-strong)] hover:underline cursor-pointer"

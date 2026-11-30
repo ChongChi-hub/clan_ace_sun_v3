@@ -29,6 +29,16 @@ let mockSettings: ClanSettings = {
 function createQueryBuilder(table: string) {
   const filters: Array<{ col: string; val: unknown }> = [];
   let selectedCols = '*';
+  let rangeBounds: [number, number] | null = null;
+
+  const paginate = <T,>(rows: T[]): T[] => {
+    if (!rangeBounds) {
+      return rows.slice(0, 1000);
+    }
+    const [from, to] = rangeBounds;
+    const cappedTo = Math.min(to, from + 999);
+    return rows.slice(from, cappedTo + 1);
+  };
 
   const resolveRows = () => {
     if (table === 'profiles') {
@@ -42,27 +52,29 @@ function createQueryBuilder(table: string) {
       return { data: mockSettings, error: null };
     }
     if (table === 'members') {
-      return { data: mockMembers, error: null };
+      return { data: paginate(mockMembers), error: null };
     }
     if (table === 'fund_entries') {
       const yearFilter = filters.find((f) => f.col === 'year');
       const rows = yearFilter
         ? mockFundEntries.filter((e) => e.year === yearFilter.val)
         : mockFundEntries;
+      const paged = paginate(rows);
       if (selectedCols === 'amount') {
-        return { data: rows.map((r) => ({ amount: r.amount })), error: null };
+        return { data: paged.map((r) => ({ amount: r.amount })), error: null };
       }
-      return { data: rows, error: null };
+      return { data: paged, error: null };
     }
     if (table === 'expenses') {
       const yearFilter = filters.find((f) => f.col === 'year');
       const rows = yearFilter
         ? mockExpenses.filter((e) => e.year === yearFilter.val)
         : mockExpenses;
+      const paged = paginate(rows);
       if (selectedCols === 'amount') {
-        return { data: rows.map((r) => ({ amount: r.amount })), error: null };
+        return { data: paged.map((r) => ({ amount: r.amount })), error: null };
       }
-      return { data: rows, error: null };
+      return { data: paged, error: null };
     }
     return { data: [], error: null };
   };
@@ -77,6 +89,10 @@ function createQueryBuilder(table: string) {
       return builder;
     },
     order: () => builder,
+    range: (from: number, to: number) => {
+      rangeBounds = [from, to];
+      return builder;
+    },
     maybeSingle: () => Promise.resolve(resolveRows()),
     single: () => Promise.resolve(resolveRows()),
     then: (
@@ -544,5 +560,78 @@ describe('Fund Dashboard & Monthly Matrix', () => {
     expect(screen.getByText('SunBeta')).toBeInTheDocument();
     expect(within(tfoot).getByText(/TỔNG CỘNG \(đang lọc\)/i)).toBeInTheDocument();
     expect(within(tfoot).getAllByText('100.000 đ')).toHaveLength(2);
+  });
+
+  it('paginates beyond 1,000 rows for all-time totals and blocks unsafe facebook_url protocols', async () => {
+    mockSettings = {
+      id: 1,
+      monthly_fund_amount: 50000,
+      opening_balance: 0,
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+
+    mockMembers = [
+      makeMember({
+        id: 'm1',
+        ingame_name: 'AceAlpha',
+        game_id: '1001',
+        facebook_name: 'Valid FB',
+        facebook_url: 'https://facebook.com/alpha',
+        sort_order: 1,
+      }),
+      makeMember({
+        id: 'm2',
+        ingame_name: 'UnsafeUser',
+        game_id: '1002',
+        facebook_name: 'Bad FB',
+        facebook_url: 'javascript:alert(1)',
+        sort_order: 2,
+      }),
+    ];
+
+    // 1,050 historical fund entries across 2025 (1,000 đ each => 1,050,000 đ)
+    // + 50 expenses in 2025 (1,000 đ each => 50,000 đ) => cumulativeBalance = 1,000,000 đ
+    mockFundEntries = Array.from({ length: 1050 }, (_, idx) => ({
+      id: `hist-entry-${idx}`,
+      member_id: 'm1',
+      year: 2025,
+      entry_type: 'donation' as const,
+      month: null,
+      amount: 1000,
+      note: null,
+      updated_by: 'user-1',
+      created_at: '2025-05-01T00:00:00Z',
+      updated_at: '2025-05-01T00:00:00Z',
+    }));
+
+    mockExpenses = Array.from({ length: 50 }, (_, idx) => ({
+      id: `hist-exp-${idx}`,
+      year: 2025,
+      month: 5,
+      title: `Exp ${idx}`,
+      category: 'Khác' as const,
+      amount: 1000,
+      spent_at: '2025-05-01',
+      note: null,
+      bill_image_path: null,
+      created_by: 'user-1',
+      created_at: '2025-05-01T00:00:00Z',
+      updated_at: '2025-05-01T00:00:00Z',
+    }));
+
+    render(<AppRoot />);
+
+    expect(await screen.findByText('AceAlpha')).toBeInTheDocument();
+    expect(screen.getByText('UnsafeUser')).toBeInTheDocument();
+
+    // All-time cumulative balance includes all 1,050 entries (not truncated at 1,000)
+    const kpiSection = screen.getByRole('region', { name: /Chỉ số tổng quan quỹ/i });
+    expect(within(kpiSection).getByText('1.000.000 đ')).toBeInTheDocument();
+
+    // Valid https link renders as <a>, whereas javascript:alert(1) renders as plain text only
+    const validLink = screen.getByRole('link', { name: /Valid FB/i });
+    expect(validLink).toHaveAttribute('href', 'https://facebook.com/alpha');
+    expect(screen.queryByRole('link', { name: /Bad FB/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Bad FB')).toBeInTheDocument();
   });
 });

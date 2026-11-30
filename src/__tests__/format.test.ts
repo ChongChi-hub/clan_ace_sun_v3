@@ -5,6 +5,7 @@ import {
   usernameToSyntheticEmail,
   toYearMonthIndex,
   getJoinYearMonth,
+  safeExternalUrl,
 } from '../lib/format';
 
 describe('formatVnd', () => {
@@ -77,5 +78,17 @@ describe('year-month helpers', () => {
     expect(getJoinYearMonth('2027-01-15T10:30:00Z')).toBe(
       toYearMonthIndex(2027, 1)
     );
+  });
+});
+
+describe('safeExternalUrl', () => {
+  it('allows http and https URLs and rejects unsafe protocols', () => {
+    expect(safeExternalUrl('https://facebook.com/acesun')).toBe('https://facebook.com/acesun');
+    expect(safeExternalUrl('  http://example.com/u/1  ')).toBe('http://example.com/u/1');
+    expect(safeExternalUrl('javascript:alert(1)')).toBeNull();
+    expect(safeExternalUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(safeExternalUrl('vbscript:msgbox(1)')).toBeNull();
+    expect(safeExternalUrl('not a url')).toBeNull();
+    expect(safeExternalUrl(null)).toBeNull();
   });
 });
