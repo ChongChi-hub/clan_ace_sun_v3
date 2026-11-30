@@ -197,7 +197,7 @@ export function QuickReportModal({
         <div className="mt-4 overflow-x-auto rounded-xl">
           <div
             ref={exportCardRef}
-            className="min-w-[640px] rounded-xl border border-[#2a364b] bg-[#0b0f19] p-5 text-[#f8fafc]"
+            className="w-max min-w-[max(100%,640px)] rounded-xl border border-[#2a364b] bg-[#0b0f19] p-5 text-[#f8fafc]"
           >
             <div className="flex items-center justify-between gap-3 border-b border-[#2a364b] pb-3">
               <div className="flex items-center gap-2.5">
