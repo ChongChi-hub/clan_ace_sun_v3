@@ -117,12 +117,14 @@ describe('Auth gate & permissions', () => {
     mockMaybeSingle.mockResolvedValue({ data: null, error: null });
   });
 
-  it('redirects unauthenticated user from protected route to Login screen with Tên đăng nhập & Mật khẩu form', async () => {
+  it('redirects unauthenticated user from protected route to Login screen with Tên đăng nhập & Mật khẩu form and no public signup', async () => {
     render(<AppRoot />);
 
     expect(await screen.findByLabelText(/Tên đăng nhập/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Mật khẩu$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Đăng nhập$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Đăng ký/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đăng ký/i })).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#/login');
   });
 
