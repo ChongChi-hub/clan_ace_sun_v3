@@ -1,0 +1,209 @@
+/* ==========================================================================
+   CLAN ACE SUN — 3-Layer Design Tokens (Primitive -> Semantic -> Component)
+   Aligned with design-system/clan-ace-sun/MASTER.md & ACE SUN Brand Identity
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     Layer 1: Primitive Tokens (Raw Values)
+     ------------------------------------------------------------------------ */
+  --palette-slate-950: #0b0f19;
+  --palette-slate-900: #111827;
+  --palette-slate-800: #1e293b;
+  --palette-slate-700: #334155;
+  --palette-slate-600: #475569;
+  --palette-slate-400: #94a3b8;
+  --palette-slate-300: #cbd5e1;
+  --palette-slate-200: #e2e8f0;
+  --palette-slate-100: #f1f5f9;
+  --palette-slate-50: #f8fafc;
+  --palette-white: #ffffff;
+
+  --palette-amber-400: #fbbf24;
+  --palette-amber-500: #f59e0b;
+  --palette-amber-600: #d97706;
+  --palette-amber-700: #b45309;
+
+  --palette-cobalt-400: #60a5fa;
+  --palette-cobalt-500: #3b82f6;
+  --palette-cobalt-600: #2563eb;
+  --palette-cobalt-800: #1e40af;
+  --palette-cobalt-900: #1e3a8a;
+  --palette-cobalt-100: #dbeafe;
+
+  --palette-emerald-400: #34d399;
+  --palette-emerald-500: #10b981;
+  --palette-emerald-700: #047857;
+
+  --palette-rose-400: #fb7185;
+  --palette-rose-500: #f43f5e;
+  --palette-red-600: #dc2626;
+
+  /* Typography Primitives */
+  --font-sans: 'Fira Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing Scale (Density 8/10 — Dense Dashboard) */
+  --space-xs: 0.125rem; /* 2px */
+  --space-sm: 0.25rem;  /* 4px */
+  --space-md: 0.5rem;   /* 8px */
+  --space-lg: 0.75rem;  /* 12px */
+  --space-xl: 1rem;     /* 16px */
+  --space-2xl: 1.5rem;  /* 24px */
+  --space-3xl: 2rem;    /* 32px */
+
+  /* Radius Primitives */
+  --radius-sm: 0.375rem; /* 6px */
+  --radius-md: 0.5rem;   /* 8px */
+  --radius-lg: 0.75rem;  /* 12px */
+  --radius-xl: 1rem;     /* 16px */
+
+  /* Elevation & Motion */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.14);
+  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.2);
+  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.28);
+  --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-base: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* --------------------------------------------------------------------------
+   Layer 2: Semantic Tokens — Dark Theme (Default)
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: var(--palette-slate-950);
+  --bg-surface: var(--palette-slate-900);
+  --bg-elevated: var(--palette-slate-800);
+  --border-subtle: #2a364b;
+
+  --text-primary: var(--palette-slate-50);
+  --text-muted: var(--palette-slate-400);
+  --text-inverse: var(--palette-slate-950);
+
+  --brand-amber: var(--palette-amber-500);
+  --brand-amber-strong: var(--palette-amber-400);
+  --brand-cobalt: var(--palette-cobalt-500);
+  --brand-cobalt-strong: var(--palette-cobalt-400);
+
+  --accent-primary: var(--brand-amber);
+  --accent-secondary: var(--brand-cobalt);
+  --on-accent: var(--palette-slate-950);
+
+  --status-paid: var(--palette-emerald-500);
+  --status-paid-bg: rgba(16, 185, 129, 0.14);
+  --status-unpaid: var(--palette-rose-400);
+  --status-unpaid-bg: rgba(244, 63, 94, 0.14);
+  --status-warning: var(--palette-amber-400);
+  --status-warning-bg: rgba(245, 158, 11, 0.14);
+
+  --focus-ring: var(--palette-amber-400);
+
+  /* MASTER.md semantic compatibility aliases */
+  --color-primary: var(--brand-cobalt);
+  --color-on-primary: var(--palette-white);
+  --color-accent: var(--brand-amber);
+  --color-on-accent: var(--palette-slate-950);
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--text-primary);
+  --color-card: var(--bg-surface);
+  --color-card-foreground: var(--text-primary);
+  --color-muted: var(--bg-elevated);
+  --color-muted-foreground: var(--text-muted);
+  --color-border: var(--border-subtle);
+  --color-destructive: var(--status-unpaid);
+  --color-ring: var(--focus-ring);
+
+  /* ------------------------------------------------------------------------
+     Layer 3: Component Tokens
+     ------------------------------------------------------------------------ */
+  --card-bg: var(--bg-surface);
+  --card-border: var(--border-subtle);
+  --card-radius: var(--radius-lg);
+  --card-shadow: var(--shadow-md);
+
+  --button-primary-bg: var(--brand-amber);
+  --button-primary-fg: var(--on-accent);
+  --button-secondary-bg: transparent;
+  --button-secondary-fg: var(--text-primary);
+  --button-secondary-border: var(--border-subtle);
+
+  --input-bg: var(--bg-canvas);
+  --input-border: var(--border-subtle);
+  --input-focus-border: var(--brand-amber);
+
+  --table-row-hover: rgba(59, 130, 246, 0.08);
+  --modal-scrim: rgba(2, 6, 23, 0.72);
+}
+
+/* --------------------------------------------------------------------------
+   Layer 2: Semantic Tokens — Light Theme
+   -------------------------------------------------------------------------- */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-canvas: var(--palette-slate-50);
+  --bg-surface: var(--palette-white);
+  --bg-elevated: var(--palette-slate-100);
+  --border-subtle: var(--palette-slate-300);
+
+  --text-primary: var(--palette-slate-900);
+  --text-muted: var(--palette-slate-600);
+  --text-inverse: var(--palette-white);
+
+  --brand-amber: var(--palette-amber-600);
+  --brand-amber-strong: var(--palette-amber-700);
+  --brand-cobalt: var(--palette-cobalt-800);
+  --brand-cobalt-strong: var(--palette-cobalt-900);
+
+  --accent-primary: var(--brand-cobalt);
+  --accent-secondary: var(--brand-amber);
+  --on-accent: var(--palette-white);
+
+  --status-paid: var(--palette-emerald-700);
+  --status-paid-bg: rgba(4, 120, 87, 0.1);
+  --status-unpaid: var(--palette-red-600);
+  --status-unpaid-bg: rgba(220, 38, 38, 0.1);
+  --status-warning: var(--palette-amber-700);
+  --status-warning-bg: rgba(180, 83, 9, 0.1);
+
+  --focus-ring: var(--palette-cobalt-800);
+
+  /* MASTER.md semantic compatibility aliases */
+  --color-primary: var(--brand-cobalt);
+  --color-on-primary: var(--palette-white);
+  --color-accent: var(--brand-amber);
+  --color-on-accent: var(--palette-white);
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--text-primary);
+  --color-card: var(--bg-surface);
+  --color-card-foreground: var(--text-primary);
+  --color-muted: var(--bg-elevated);
+  --color-muted-foreground: var(--text-muted);
+  --color-border: var(--border-subtle);
+  --color-destructive: var(--status-unpaid);
+  --color-ring: var(--focus-ring);
+
+  /* ------------------------------------------------------------------------
+     Layer 3: Component Tokens
+     ------------------------------------------------------------------------ */
+  --card-bg: var(--bg-surface);
+  --card-border: var(--border-subtle);
+  --card-radius: var(--radius-lg);
+  --card-shadow: var(--shadow-sm);
+
+  --button-primary-bg: var(--brand-amber);
+  --button-primary-fg: var(--palette-white);
+  --button-secondary-bg: var(--bg-surface);
+  --button-secondary-fg: var(--brand-cobalt);
+  --button-secondary-border: var(--brand-cobalt);
+
+  --input-bg: var(--palette-white);
+  --input-border: var(--palette-slate-300);
+  --input-focus-border: var(--brand-cobalt);
+
+  --table-row-hover: rgba(30, 64, 175, 0.05);
+  --modal-scrim: rgba(15, 23, 42, 0.5);
+}
