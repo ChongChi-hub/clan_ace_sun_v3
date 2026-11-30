@@ -247,7 +247,7 @@ export function FundDashboardPage() {
 
       {/* Toolbar: Search + Role Filter + Status Filter */}
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 sm:grid-cols-2 lg:grid-cols-12">
-        <div className="relative lg:col-span-6">
+        <div className="relative sm:col-span-2 lg:col-span-6">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
             aria-hidden="true"

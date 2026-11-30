@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchAllPages } from '../../lib/pagination';
 import { supabase } from '../../lib/supabase';
 import type { ClanSettings, EntryType, Expense, FundEntry, Member } from '../../types/database';
 
@@ -8,30 +9,6 @@ const DEFAULT_SETTINGS: ClanSettings = {
   opening_balance: 0,
   updated_at: '',
 };
-
-const PAGE_SIZE = 1000;
-
-/** Fetches all PostgREST pages using `.range()` so queries never silently truncate at 1,000 rows. */
-async function fetchAllPages<T>(
-  fetchPage: (
-    from: number,
-    to: number
-  ) => PromiseLike<{ data: unknown; error: { message?: string } | null }>
-): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const res = await fetchPage(from, from + PAGE_SIZE - 1);
-    if (res?.error) {
-      throw new Error(res.error.message || 'Không thể tải dữ liệu quỹ.');
-    }
-    const page = Array.isArray(res?.data) ? (res.data as T[]) : [];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) {
-      break;
-    }
-  }
-  return rows;
-}
 
 /** Returns a Date anchored at UTC midnight of the user's current local calendar date. */
 export function getLocalCalendarUtcMidnight(): Date {
@@ -122,45 +99,55 @@ export function useFundData(selectedYear: number): UseFundDataResult {
         allEntriesData,
         allExpensesData,
       ] = await Promise.all([
-        fetchAllPages<Member>((from, to) =>
-          supabase
-            .from('members')
-            .select('*')
-            .order('sort_order', { ascending: true })
-            .order('ingame_name', { ascending: true })
-            .order('id', { ascending: true })
-            .range(from, to)
+        fetchAllPages<Member>(
+          (from, to) =>
+            supabase
+              .from('members')
+              .select('*')
+              .order('sort_order', { ascending: true })
+              .order('ingame_name', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          'Không thể tải dữ liệu quỹ.'
         ),
-        fetchAllPages<FundEntry>((from, to) =>
-          supabase
-            .from('fund_entries')
-            .select('*')
-            .eq('year', selectedYear)
-            .order('id', { ascending: true })
-            .range(from, to)
+        fetchAllPages<FundEntry>(
+          (from, to) =>
+            supabase
+              .from('fund_entries')
+              .select('*')
+              .eq('year', selectedYear)
+              .order('id', { ascending: true })
+              .range(from, to),
+          'Không thể tải dữ liệu quỹ.'
         ),
-        fetchAllPages<Expense>((from, to) =>
-          supabase
-            .from('expenses')
-            .select('*')
-            .eq('year', selectedYear)
-            .order('id', { ascending: true })
-            .range(from, to)
+        fetchAllPages<Expense>(
+          (from, to) =>
+            supabase
+              .from('expenses')
+              .select('*')
+              .eq('year', selectedYear)
+              .order('id', { ascending: true })
+              .range(from, to),
+          'Không thể tải dữ liệu quỹ.'
         ),
         supabase.from('clan_settings').select('*').eq('id', 1).maybeSingle(),
-        fetchAllPages<{ amount: number }>((from, to) =>
-          supabase
-            .from('fund_entries')
-            .select('amount')
-            .order('id', { ascending: true })
-            .range(from, to)
+        fetchAllPages<{ amount: number }>(
+          (from, to) =>
+            supabase
+              .from('fund_entries')
+              .select('amount')
+              .order('id', { ascending: true })
+              .range(from, to),
+          'Không thể tải dữ liệu quỹ.'
         ),
-        fetchAllPages<{ amount: number }>((from, to) =>
-          supabase
-            .from('expenses')
-            .select('amount')
-            .order('id', { ascending: true })
-            .range(from, to)
+        fetchAllPages<{ amount: number }>(
+          (from, to) =>
+            supabase
+              .from('expenses')
+              .select('amount')
+              .order('id', { ascending: true })
+              .range(from, to),
+          'Không thể tải dữ liệu quỹ.'
         ),
       ]);
 

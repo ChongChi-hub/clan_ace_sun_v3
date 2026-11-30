@@ -109,6 +109,8 @@ export function QuickReportModal({
       const dataUrl = await toPng(exportCardRef.current, {
         cacheBust: true,
         pixelRatio: 2,
+        width: exportCardRef.current.scrollWidth,
+        height: exportCardRef.current.scrollHeight,
       });
       triggerFileDownload(dataUrl, `bao-cao-quy-T${selectedMonth}-${year}.png`);
       toast({
@@ -191,115 +193,117 @@ export function QuickReportModal({
           </div>
         </div>
 
-        {/* Branded export card rendered cleanly with explicit surface colors for PNG capture */}
-        <div
-          ref={exportCardRef}
-          className="mt-4 rounded-xl border border-[#2a364b] bg-[#0b0f19] p-5 text-[#f8fafc]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2a364b] pb-3">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#f59e0b]/15 text-[#fbbf24]">
-                <Shield className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="font-mono text-sm font-bold tracking-wider text-[#fbbf24]">
-                  CLAN ACE SUN
-                </p>
-                <p className="text-xs text-[#94a3b8]">
-                  Báo cáo quỹ tháng {selectedMonth}/{year} • Chốt ngày {generatedDateLabel}
-                </p>
-              </div>
-            </div>
-
-            <div className="text-right">
-              <p className="text-[11px] uppercase tracking-wide text-[#94a3b8]">Mức chuẩn</p>
-              <p className="font-mono-data text-sm font-bold text-[#f8fafc]">
-                {formatVnd(monthlyFee)}/tháng
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Đã đóng đủ</p>
-              <p className="mt-0.5 font-mono-data text-sm font-bold text-[#34d399]">
-                {report.paidCount}/{report.totalBillableCount} TV
-              </p>
-            </div>
-            <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Chưa hoàn thành</p>
-              <p className="mt-0.5 font-mono-data text-sm font-bold text-[#fb7185]">
-                {report.unpaidCount} TV
-              </p>
-            </div>
-            <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Tổng thu tháng {selectedMonth}</p>
-              <p className="mt-0.5 font-mono-data text-sm font-bold text-[#f8fafc]">
-                {formatVnd(report.collectedAmount)}
-              </p>
-            </div>
-            <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
-              <p className="text-[11px] text-[#94a3b8]">Tổng còn thiếu</p>
-              <p className="mt-0.5 font-mono-data text-sm font-bold text-[#fbbf24]">
-                {formatVnd(report.totalMissingAmount)}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            {report.unpaidMembers.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 rounded-lg border border-[#10b981]/30 bg-[#10b981]/10 px-4 py-6 text-sm text-[#34d399]">
-                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>
-                  Tất cả thành viên đã hoàn thành quỹ tháng {selectedMonth}/{year}!
+        {/* Scrollable viewport wrapper on narrow screens; exportCardRef keeps full card width so toPng never clips columns */}
+        <div className="mt-4 overflow-x-auto rounded-xl">
+          <div
+            ref={exportCardRef}
+            className="min-w-[640px] rounded-xl border border-[#2a364b] bg-[#0b0f19] p-5 text-[#f8fafc]"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[#2a364b] pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[#f59e0b]/15 text-[#fbbf24]">
+                  <Shield className="h-5 w-5" aria-hidden="true" />
                 </span>
+                <div>
+                  <p className="font-mono text-sm font-bold tracking-wider text-[#fbbf24]">
+                    CLAN ACE SUN
+                  </p>
+                  <p className="text-xs text-[#94a3b8]">
+                    Báo cáo quỹ tháng {selectedMonth}/{year} • Chốt ngày {generatedDateLabel}
+                  </p>
+                </div>
               </div>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#2a364b]">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#2a364b] bg-[#1e293b] text-[#94a3b8]">
-                      <th className="px-2.5 py-2 text-center font-semibold">STT</th>
-                      <th className="px-2.5 py-2 font-semibold">Tên Ingame</th>
-                      <th className="px-2.5 py-2 font-semibold">Facebook</th>
-                      <th className="px-2.5 py-2 font-semibold">Chức vụ</th>
-                      <th className="px-2.5 py-2 text-right font-semibold">Đã đóng</th>
-                      <th className="px-2.5 py-2 text-right font-semibold">Còn thiếu</th>
-                      <th className="px-2.5 py-2 text-center font-semibold">Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#2a364b] bg-[#111827]">
-                    {report.unpaidMembers.map((item, idx) => (
-                      <tr key={item.memberId}>
-                        <td className="px-2.5 py-2 text-center font-mono-data text-[#94a3b8]">
-                          {idx + 1}
-                        </td>
-                        <td className="px-2.5 py-2 font-medium text-[#f8fafc] whitespace-nowrap">
-                          {item.ingameName}
-                        </td>
-                        <td className="px-2.5 py-2 text-[#cbd5e1] whitespace-nowrap">
-                          {item.facebookName || '—'}
-                        </td>
-                        <td className="px-2.5 py-2 text-[#cbd5e1] whitespace-nowrap">
-                          {item.clanRole}
-                        </td>
-                        <td className="px-2.5 py-2 text-right font-mono-data text-[#cbd5e1] whitespace-nowrap">
-                          {formatVnd(item.paidAmount)}
-                        </td>
-                        <td className="px-2.5 py-2 text-right font-mono-data font-semibold text-[#fb7185] whitespace-nowrap">
-                          {formatVnd(item.missingAmount)}
-                        </td>
-                        <td className="px-2.5 py-2 text-center whitespace-nowrap">
-                          <Badge variant={item.status === 'unpaid' ? 'danger' : 'warning'}>
-                            {item.status === 'unpaid' ? 'Chưa đóng' : 'Đóng thiếu'}
-                          </Badge>
-                        </td>
+
+              <div className="text-right">
+                <p className="text-[11px] uppercase tracking-wide text-[#94a3b8]">Mức chuẩn</p>
+                <p className="font-mono-data text-sm font-bold text-[#f8fafc]">
+                  {formatVnd(monthlyFee)}/tháng
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-4 gap-2.5">
+              <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
+                <p className="text-[11px] text-[#94a3b8]">Đã đóng đủ</p>
+                <p className="mt-0.5 font-mono-data text-sm font-bold text-[#34d399]">
+                  {report.paidCount}/{report.totalBillableCount} TV
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
+                <p className="text-[11px] text-[#94a3b8]">Chưa hoàn thành</p>
+                <p className="mt-0.5 font-mono-data text-sm font-bold text-[#fb7185]">
+                  {report.unpaidCount} TV
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
+                <p className="text-[11px] text-[#94a3b8]">Tổng thu tháng {selectedMonth}</p>
+                <p className="mt-0.5 font-mono-data text-sm font-bold text-[#f8fafc]">
+                  {formatVnd(report.collectedAmount)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#2a364b] bg-[#111827] p-2.5">
+                <p className="text-[11px] text-[#94a3b8]">Tổng còn thiếu</p>
+                <p className="mt-0.5 font-mono-data text-sm font-bold text-[#fbbf24]">
+                  {formatVnd(report.totalMissingAmount)}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              {report.unpaidMembers.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 rounded-lg border border-[#10b981]/30 bg-[#10b981]/10 px-4 py-6 text-sm text-[#34d399]">
+                  <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Tất cả thành viên đã hoàn thành quỹ tháng {selectedMonth}/{year}!
+                  </span>
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-lg border border-[#2a364b]">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#2a364b] bg-[#1e293b] text-[#94a3b8]">
+                        <th className="px-2.5 py-2 text-center font-semibold">STT</th>
+                        <th className="px-2.5 py-2 font-semibold">Tên Ingame</th>
+                        <th className="px-2.5 py-2 font-semibold">Facebook</th>
+                        <th className="px-2.5 py-2 font-semibold">Chức vụ</th>
+                        <th className="px-2.5 py-2 text-right font-semibold">Đã đóng</th>
+                        <th className="px-2.5 py-2 text-right font-semibold">Còn thiếu</th>
+                        <th className="px-2.5 py-2 text-center font-semibold">Trạng thái</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody className="divide-y divide-[#2a364b] bg-[#111827]">
+                      {report.unpaidMembers.map((item, idx) => (
+                        <tr key={item.memberId}>
+                          <td className="px-2.5 py-2 text-center font-mono-data text-[#94a3b8]">
+                            {idx + 1}
+                          </td>
+                          <td className="px-2.5 py-2 font-medium text-[#f8fafc] whitespace-nowrap">
+                            {item.ingameName}
+                          </td>
+                          <td className="px-2.5 py-2 text-[#cbd5e1] whitespace-nowrap">
+                            {item.facebookName || '—'}
+                          </td>
+                          <td className="px-2.5 py-2 text-[#cbd5e1] whitespace-nowrap">
+                            {item.clanRole}
+                          </td>
+                          <td className="px-2.5 py-2 text-right font-mono-data text-[#cbd5e1] whitespace-nowrap">
+                            {formatVnd(item.paidAmount)}
+                          </td>
+                          <td className="px-2.5 py-2 text-right font-mono-data font-semibold text-[#fb7185] whitespace-nowrap">
+                            {formatVnd(item.missingAmount)}
+                          </td>
+                          <td className="px-2.5 py-2 text-center whitespace-nowrap">
+                            <Badge variant={item.status === 'unpaid' ? 'danger' : 'warning'}>
+                              {item.status === 'unpaid' ? 'Chưa đóng' : 'Đóng thiếu'}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

@@ -371,6 +371,7 @@ export function AdminSettingsPage() {
                     : 'Nhập số nguyên dương (VNĐ)'
                 }
                 disabled={loading || savingSettings}
+                className="font-mono-data"
               />
 
               <Input
@@ -389,6 +390,7 @@ export function AdminSettingsPage() {
                     : 'Nhập số nguyên (VNĐ)'
                 }
                 disabled={loading || savingSettings}
+                className="font-mono-data"
               />
             </div>
 
@@ -573,7 +575,7 @@ export function AdminSettingsPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                     {PERMISSION_ITEMS.map((perm) => {
                       const checked = isRowLeader ? true : Boolean(row[perm.key]);
                       return (

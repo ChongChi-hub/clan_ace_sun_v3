@@ -136,7 +136,7 @@ export function BillLightboxModal({ open, onOpenChange, expense }: BillLightboxM
               href={externalUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-elevated)]"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Mở ảnh trong tab mới</span>

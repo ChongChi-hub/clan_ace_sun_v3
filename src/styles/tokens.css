@@ -207,3 +207,10 @@
   --table-row-hover: rgba(30, 64, 175, 0.05);
   --modal-scrim: rgba(15, 23, 42, 0.5);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0.01ms;
+    --transition-base: 0.01ms;
+  }
+}

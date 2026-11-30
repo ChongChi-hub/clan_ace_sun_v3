@@ -26,6 +26,7 @@ import { Select } from '../../components/ui/Select';
 import { useToast } from '../../components/ui/Toast';
 import { formatVnd } from '../../lib/format';
 import { compressBillImage } from '../../lib/image-compress';
+import { fetchAllPages } from '../../lib/pagination';
 import { supabase } from '../../lib/supabase';
 import type { Expense, ExpenseCategory } from '../../types/database';
 import { useAuth } from '../auth/AuthContext';
@@ -35,7 +36,6 @@ import { ExpenseCategoryChart } from './ExpenseCategoryChart';
 import { ExpenseFormModal, type ExpenseFormSubmitPayload } from './ExpenseFormModal';
 import { CATEGORY_STYLE_MAP, EXPENSE_CATEGORIES } from './expense-constants';
 
-const PAGE_SIZE = 1000;
 const MAX_BILL_BYTES = 5 * 1024 * 1024;
 
 function generateBillFileId(): string {
@@ -46,28 +46,18 @@ function generateBillFileId(): string {
 }
 
 async function fetchYearExpenses(year: number): Promise<Expense[]> {
-  const rows: Expense[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const res = await supabase
-      .from('expenses')
-      .select('*')
-      .eq('year', year)
-      .order('spent_at', { ascending: false })
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-
-    if (res.error) {
-      throw new Error(res.error.message || 'Không thể tải danh sách chi quỹ.');
-    }
-
-    const page = Array.isArray(res.data) ? (res.data as Expense[]) : [];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) {
-      break;
-    }
-  }
-  return rows;
+  return fetchAllPages<Expense>(
+    (from, to) =>
+      supabase
+        .from('expenses')
+        .select('*')
+        .eq('year', year)
+        .order('spent_at', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    'Không thể tải danh sách chi quỹ.'
+  );
 }
 
 async function bestEffortRemoveBill(path: string | null | undefined): Promise<void> {
@@ -411,7 +401,7 @@ export function ExpensesPage() {
 
       {/* Toolbar: Search + Category + Month */}
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 sm:grid-cols-2 lg:grid-cols-12">
-        <div className="relative lg:col-span-6">
+        <div className="relative sm:col-span-2 lg:col-span-6">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
             aria-hidden="true"

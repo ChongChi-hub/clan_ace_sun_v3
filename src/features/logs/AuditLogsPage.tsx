@@ -274,7 +274,7 @@ export function AuditLogsPage() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="relative lg:col-span-2">
+            <div className="relative sm:col-span-2 lg:col-span-2">
               <Input
                 label="Tìm kiếm"
                 placeholder="Tìm theo đối tượng, người thao tác, giá trị..."
@@ -314,18 +314,20 @@ export function AuditLogsPage() {
               ))}
             </Select>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-1">
               <Input
                 type="date"
                 label="Từ ngày"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
+                className="font-mono-data"
               />
               <Input
                 type="date"
                 label="Đến ngày"
                 value={toDate}
                 onChange={(e) => setToDate(e.target.value)}
+                className="font-mono-data"
               />
             </div>
           </div>
