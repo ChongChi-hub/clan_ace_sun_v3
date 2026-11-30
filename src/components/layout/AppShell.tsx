@@ -1,0 +1,291 @@
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Moon,
+  Receipt,
+  ScrollText,
+  Shield,
+  ShieldCheck,
+  Sun,
+  Trophy,
+  Users,
+  X,
+} from 'lucide-react';
+import { NavLink, Outlet } from 'react-router-dom';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
+import { Select } from '../ui/Select';
+import { useAuth } from '../../features/auth/AuthContext';
+import { cn } from '../../lib/cn';
+import type { UserRole } from '../../types/database';
+
+export type ThemeMode = 'dark' | 'light';
+
+export interface AppShellContextValue {
+  selectedYear: number;
+  setSelectedYear: (year: number) => void;
+  theme: ThemeMode;
+  toggleTheme: () => void;
+}
+
+const THEME_STORAGE_KEY = 'clan-ace-sun-theme';
+const YEAR_OPTIONS = [2026, 2027, 2028, 2029, 2030] as const;
+
+const AppShellContext = createContext<AppShellContextValue | null>(null);
+
+export function useAppShell(): AppShellContextValue {
+  const ctx = useContext(AppShellContext);
+  if (!ctx) {
+    throw new Error('useAppShell must be used within AppShell');
+  }
+  return ctx;
+}
+
+function getInitialYear(): number {
+  const currentYear = new Date().getFullYear();
+  return Math.min(2030, Math.max(2026, currentYear));
+}
+
+function getInitialTheme(): ThemeMode {
+  if (typeof window === 'undefined' || typeof window.localStorage?.getItem !== 'function') {
+    return 'dark';
+  }
+  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  return stored === 'light' || stored === 'dark' ? stored : 'dark';
+}
+
+const roleLabels: Record<UserRole, string> = {
+  leader: 'Leader',
+  co_leader: 'Co-Leader',
+  qtv: 'QTV',
+};
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  leaderOnly?: boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: '/', label: 'Tổng quan & Thu quỹ', icon: LayoutDashboard },
+  { to: '/expenses', label: 'Chi quỹ & Bill', icon: Receipt },
+  { to: '/ttv', label: 'Đua Top TTV', icon: Trophy },
+  { to: '/members', label: 'Thành viên', icon: Users },
+  { to: '/logs', label: 'Nhật ký Log', icon: ScrollText },
+  { to: '/admin', label: 'Phân quyền & Cài đặt', icon: ShieldCheck, leaderOnly: true },
+];
+
+function SidebarNav({
+  isLeader,
+  onNavigate,
+}: {
+  isLeader: boolean;
+  onNavigate?: () => void;
+}) {
+  const visibleItems = NAV_ITEMS.filter((item) => !item.leaderOnly || isLeader);
+
+  return (
+    <nav aria-label="Điều hướng chính" className="flex flex-col gap-1 px-3 py-4">
+      {visibleItems.map((item) => {
+        const Icon = item.icon;
+        return (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.to === '/'}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 cursor-pointer',
+                isActive
+                  ? 'bg-[var(--brand-amber)]/15 text-[var(--brand-amber)] border border-[var(--brand-amber)]/30'
+                  : 'text-[var(--text-muted)] border border-transparent hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+              )
+            }
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{item.label}</span>
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+}
+
+function BrandMark() {
+  return (
+    <div className="flex items-center gap-3 px-4 py-4 border-b border-[var(--border-subtle)]">
+      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--status-warning-bg)] text-[var(--brand-amber)]">
+        <Shield className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="font-mono text-sm font-bold tracking-wider text-[var(--text-primary)] truncate">
+          CLAN ACE SUN
+        </p>
+        <p className="text-xs text-[var(--text-muted)] truncate">Quản trị Quỹ &amp; TTV</p>
+      </div>
+    </div>
+  );
+}
+
+/** Responsive dashboard shell providing year selector, dark/light theme toggle, and BQT sidebar. */
+export function AppShell({ children }: { children?: ReactNode }) {
+  const { profile, signOut } = useAuth();
+  const [selectedYear, setSelectedYear] = useState<number>(getInitialYear);
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      if (typeof window.localStorage?.setItem === 'function') {
+        window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      }
+    } catch {
+      // Ignore storage quota errors in restricted browsers.
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const contextValue = useMemo<AppShellContextValue>(
+    () => ({ selectedYear, setSelectedYear, theme, toggleTheme }),
+    [selectedYear, theme, toggleTheme]
+  );
+
+  const isLeaderUser = profile?.role === 'leader';
+
+  return (
+    <AppShellContext.Provider value={contextValue}>
+      <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-x-hidden">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <BrandMark />
+          <div className="flex-1 overflow-y-auto">
+            <SidebarNav isLeader={isLeaderUser} />
+          </div>
+          {profile && (
+            <div className="border-t border-[var(--border-subtle)] p-4 text-xs">
+              <p className="font-medium text-[var(--text-primary)] truncate">{profile.display_name}</p>
+              <p className="mt-0.5 font-mono text-[var(--text-muted)] truncate">@{profile.username}</p>
+            </div>
+          )}
+        </aside>
+
+        {/* Mobile Drawer Navigation */}
+        <DialogPrimitive.Root open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[var(--modal-scrim)] backdrop-blur-xs lg:hidden" />
+            <DialogPrimitive.Content
+              aria-describedby={undefined}
+              className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-xl)] lg:hidden"
+            >
+              <div className="flex items-center justify-between pr-3 border-b border-[var(--border-subtle)]">
+                <div className="flex items-center gap-3 px-4 py-4">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--status-warning-bg)] text-[var(--brand-amber)]">
+                    <Shield className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <DialogPrimitive.Title className="font-mono text-sm font-bold tracking-wider">
+                    CLAN ACE SUN
+                  </DialogPrimitive.Title>
+                </div>
+                <DialogPrimitive.Close
+                  aria-label="Đóng menu điều hướng"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </DialogPrimitive.Close>
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <SidebarNav isLeader={isLeaderUser} onNavigate={() => setMobileMenuOpen(false)} />
+              </div>
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
+
+        {/* Main Workspace */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 backdrop-blur-xs sm:px-6">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                aria-label="Mở menu điều hướng"
+                onClick={() => setMobileMenuOpen(true)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] lg:hidden cursor-pointer"
+              >
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span className="font-mono text-sm font-bold tracking-wider text-[var(--brand-amber)] lg:hidden truncate">
+                CLAN ACE SUN
+              </span>
+              {profile && (
+                <div className="hidden sm:flex items-center gap-2">
+                  <span className="text-sm font-medium text-[var(--text-primary)] truncate max-w-[180px]">
+                    {profile.display_name}
+                  </span>
+                  <Badge variant={profile.role === 'leader' ? 'warning' : 'cobalt'}>
+                    {roleLabels[profile.role]}
+                  </Badge>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="w-24 sm:w-28">
+                <Select
+                  aria-label="Chọn năm"
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="h-9 text-xs sm:text-sm font-mono-data"
+                >
+                  {YEAR_OPTIONS.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={theme === 'dark' ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}
+                onClick={toggleTheme}
+                className="h-9 w-9 px-0 border border-[var(--border-subtle)]"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4 text-[var(--brand-cobalt)]" aria-hidden="true" />
+                )}
+              </Button>
+
+              <Button variant="ghost" size="sm" onClick={() => void signOut()} className="h-9 border border-[var(--border-subtle)]">
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Đăng xuất</span>
+              </Button>
+            </div>
+          </header>
+
+          <main className="flex-1 p-4 sm:p-6">
+            <div className="mx-auto w-full max-w-7xl">{children ?? <Outlet />}</div>
+          </main>
+        </div>
+      </div>
+    </AppShellContext.Provider>
+  );
+}
