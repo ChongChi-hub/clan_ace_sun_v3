@@ -195,13 +195,14 @@ export function useFundData(selectedYear: number): UseFundDataResult {
       note: string | null;
       updated_by: string | null;
     }): Promise<FundEntry> => {
-      if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
+      const roundedAmount = Math.round(payload.amount);
+      if (!Number.isFinite(payload.amount) || roundedAmount <= 0) {
         throw new Error('Số tiền phải lớn hơn 0 đ.');
       }
 
       const { data, error: insertError } = await supabase
         .from('fund_entries')
-        .insert(payload)
+        .insert({ ...payload, amount: roundedAmount })
         .select()
         .single();
 
@@ -218,7 +219,8 @@ export function useFundData(selectedYear: number): UseFundDataResult {
   );
 
   const updateEntry = useCallback(async (input: UpdateFundInput): Promise<FundEntry> => {
-    if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    const roundedAmount = Math.round(input.amount);
+    if (!Number.isFinite(input.amount) || roundedAmount <= 0) {
       throw new Error('Số tiền phải lớn hơn 0 đ. Hãy dùng Xoá ô quỹ nếu muốn xoá.');
     }
 
@@ -226,7 +228,7 @@ export function useFundData(selectedYear: number): UseFundDataResult {
     const { data, error: updateError } = await supabase
       .from('fund_entries')
       .update({
-        amount: Math.round(input.amount),
+        amount: roundedAmount,
         note: input.note,
         updated_by: input.updatedBy,
       })

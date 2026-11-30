@@ -73,7 +73,9 @@ function getMonthEndIsoDate(year: number, month: number): string {
 }
 
 function escapeCsvCell(value: string | number): string {
-  const text = String(value);
+  const raw = String(value);
+  const text =
+    typeof value === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\r\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }

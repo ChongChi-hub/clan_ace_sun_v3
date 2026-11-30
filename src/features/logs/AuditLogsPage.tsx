@@ -273,7 +273,7 @@ export function AuditLogsPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <div className="relative sm:col-span-2 lg:col-span-2">
               <Input
                 label="Tìm kiếm"
@@ -314,7 +314,7 @@ export function AuditLogsPage() {
               ))}
             </Select>
 
-            <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-1">
+            <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-2">
               <Input
                 type="date"
                 label="Từ ngày"

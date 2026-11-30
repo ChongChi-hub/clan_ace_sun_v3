@@ -730,6 +730,7 @@ export function MembersPage() {
         onOpenChange={(open) => setFormModalState((prev) => ({ ...prev, open }))}
         member={formModalState.member}
         activeMembers={activeRosterMembers}
+        allMembers={members}
         canManageTtv={canManageTtv}
         onSubmit={handleSaveMember}
       />

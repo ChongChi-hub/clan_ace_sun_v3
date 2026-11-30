@@ -76,7 +76,8 @@ export function DonationFineModal({
     if (!canCreate || submitting) return;
 
     const parsed = Number(newAmount.replace(/[^\d.-]/g, ''));
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const roundedAmount = Math.round(parsed);
+    if (!newAmount.trim() || !Number.isFinite(parsed) || roundedAmount <= 0) {
       setFormError('Vui lòng nhập số tiền lớn hơn 0 đ.');
       return;
     }
@@ -84,7 +85,7 @@ export function DonationFineModal({
     setSubmitting(true);
     setFormError(null);
     try {
-      await onInsert(Math.round(parsed), newNote.trim() ? newNote.trim() : null);
+      await onInsert(roundedAmount, newNote.trim() ? newNote.trim() : null);
       setNewAmount('');
       setNewNote('');
     } catch (err) {
@@ -105,7 +106,8 @@ export function DonationFineModal({
   const handleSaveEdit = async (entryId: string) => {
     if (!canEditDelete || submitting) return;
     const parsed = Number(editAmount.replace(/[^\d.-]/g, ''));
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const roundedAmount = Math.round(parsed);
+    if (!editAmount.trim() || !Number.isFinite(parsed) || roundedAmount <= 0) {
       setFormError('Số tiền sửa phải lớn hơn 0 đ.');
       return;
     }
@@ -113,7 +115,7 @@ export function DonationFineModal({
     setSubmitting(true);
     setFormError(null);
     try {
-      await onUpdate(entryId, Math.round(parsed), editNote.trim() ? editNote.trim() : null);
+      await onUpdate(entryId, roundedAmount, editNote.trim() ? editNote.trim() : null);
       setEditingId(null);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Không thể cập nhật giao dịch.');
@@ -269,7 +271,7 @@ export function DonationFineModal({
 
         <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
           {canCreate ? (
-            <form onSubmit={handleAdd} className="flex flex-col gap-3">
+            <form onSubmit={handleAdd} noValidate className="flex flex-col gap-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 Thêm khoản {label.toLowerCase()} mới
               </p>

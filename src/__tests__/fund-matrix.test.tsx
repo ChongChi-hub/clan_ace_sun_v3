@@ -634,4 +634,59 @@ describe('Fund Dashboard & Monthly Matrix', () => {
     expect(screen.queryByRole('link', { name: /Bad FB/i })).not.toBeInTheDocument();
     expect(screen.getByText('Bad FB')).toBeInTheDocument();
   });
+
+  it('rejects fractional amounts rounding to 0 (e.g. "0.4") in FundCellModal and DonationFineModal', async () => {
+    const user = userEvent.setup();
+    activeProfile = makeProfile({
+      can_create_fund: true,
+      can_edit_delete_fund: true,
+    });
+
+    render(<AppRoot />);
+    expect(await screen.findByText('AceAlpha')).toBeInTheDocument();
+
+    // 1. FundCellModal (new monthly cell)
+    await user.click(screen.getByRole('button', { name: /Tháng 4 - AceAlpha/i }));
+    const cellDialog = await screen.findByRole('dialog');
+    const cellAmountInput = within(cellDialog).getByLabelText(/Số tiền \(VNĐ\)/i);
+    await user.clear(cellAmountInput);
+    await user.type(cellAmountInput, '0.4');
+    await user.click(within(cellDialog).getByRole('button', { name: /Lưu thu quỹ/i }));
+
+    expect(await within(cellDialog).findByRole('alert')).toHaveTextContent(/lớn hơn 0 đ/i);
+    expect(mockInsert).not.toHaveBeenCalled();
+
+    // FundCellModal (existing monthly cell edit)
+    await user.click(within(cellDialog).getByRole('button', { name: /^Đóng$/i }));
+    await user.click(screen.getByRole('button', { name: /Tháng 3 - AceAlpha/i }));
+    const editCellDialog = await screen.findByRole('dialog');
+    const editCellAmountInput = within(editCellDialog).getByLabelText(/Số tiền \(VNĐ\)/i);
+    await user.clear(editCellAmountInput);
+    await user.type(editCellAmountInput, '0.4');
+    await user.click(within(editCellDialog).getByRole('button', { name: /Lưu thay đổi/i }));
+
+    expect(await within(editCellDialog).findByRole('alert')).toHaveTextContent(/lớn hơn 0 đ/i);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    await user.click(within(editCellDialog).getByRole('button', { name: /^Đóng$/i }));
+
+    // 2. DonationFineModal (add & inline edit)
+    await user.click(screen.getByRole('button', { name: /Ủng hộ - SunBeta/i }));
+    const donationDialog = await screen.findByRole('dialog');
+    const addDonationInput = within(donationDialog).getByLabelText(/Số tiền \(VNĐ\)/i);
+    await user.clear(addDonationInput);
+    await user.type(addDonationInput, '0.4');
+    await user.click(within(donationDialog).getByRole('button', { name: /Thêm ủng hộ clan/i }));
+
+    expect(await within(donationDialog).findByRole('alert')).toHaveTextContent(/lớn hơn 0 đ/i);
+    expect(mockInsert).not.toHaveBeenCalled();
+
+    await user.click(within(donationDialog).getByRole('button', { name: /Sửa giao dịch/i }));
+    const editDonationInput = within(donationDialog).getByLabelText(/^Số tiền$/i);
+    await user.clear(editDonationInput);
+    await user.type(editDonationInput, '0.4');
+    await user.click(within(donationDialog).getByRole('button', { name: /Lưu sửa giao dịch/i }));
+
+    expect(await within(donationDialog).findByRole('alert')).toHaveTextContent(/lớn hơn 0 đ/i);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
 });

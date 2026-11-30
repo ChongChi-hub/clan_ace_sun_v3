@@ -38,7 +38,7 @@ export function TtvPage() {
   const [podiumPeriod, setPodiumPeriod] = useState<'year' | number>('year');
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
-  const [savingCellKey, setSavingCellKey] = useState<string | null>(null);
+  const [savingCellKeys, setSavingCellKeys] = useState<Set<string>>(() => new Set());
 
   const mountedRef = useRef(true);
   const requestSeqRef = useRef(0);
@@ -180,7 +180,11 @@ export function TtvPage() {
     const cellKey = `${member.id}:${month}`;
     const existing = recordByMemberMonth.get(member.id)?.get(month) ?? null;
 
-    setSavingCellKey(cellKey);
+    setSavingCellKeys((prev) => {
+      const next = new Set(prev);
+      next.add(cellKey);
+      return next;
+    });
     try {
       if (existing) {
         const { data, error: updateError } = await supabase
@@ -228,7 +232,11 @@ export function TtvPage() {
         description: err instanceof Error ? err.message : undefined,
       });
     } finally {
-      setSavingCellKey(null);
+      setSavingCellKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(cellKey);
+        return next;
+      });
     }
   };
 
@@ -325,7 +333,7 @@ export function TtvPage() {
             rows={filteredRows}
             refDate={refDate}
             canManageTtv={canManageTtv}
-            savingCellKey={savingCellKey}
+            savingCellKeys={savingCellKeys}
             isFiltered={Boolean(normalizedQuery)}
             onAdjustScore={handleAdjustScore}
             onSetScore={persistCellScore}

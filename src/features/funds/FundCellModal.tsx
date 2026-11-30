@@ -79,7 +79,8 @@ export function FundCellModal({
     if (!canSubmit || submitting) return;
 
     const parsed = Number(amountInput.replace(/[^\d.-]/g, ''));
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    const roundedAmount = Math.round(parsed);
+    if (!amountInput.trim() || !Number.isFinite(parsed) || roundedAmount <= 0) {
       setFormError(
         isExisting
           ? 'Số tiền phải lớn hơn 0 đ. Hãy bấm "Xoá ô quỹ" nếu muốn xoá bản ghi.'
@@ -94,9 +95,9 @@ export function FundCellModal({
 
     try {
       if (entry) {
-        await onUpdate(entry.id, Math.round(parsed), trimmedNote);
+        await onUpdate(entry.id, roundedAmount, trimmedNote);
       } else {
-        await onInsert(Math.round(parsed), trimmedNote);
+        await onInsert(roundedAmount, trimmedNote);
       }
       onOpenChange(false);
     } catch (err) {
@@ -150,7 +151,7 @@ export function FundCellModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
+        <form onSubmit={handleSubmit} noValidate className="mt-4 flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-[var(--text-muted)]">Điền nhanh</span>

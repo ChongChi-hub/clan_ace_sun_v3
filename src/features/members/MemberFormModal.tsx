@@ -59,6 +59,7 @@ export interface MemberFormModalProps {
   onOpenChange: (open: boolean) => void;
   member: Member | null;
   activeMembers: Member[];
+  allMembers?: Member[];
   canManageTtv: boolean;
   onSubmit: (payload: MemberFormSubmitPayload) => Promise<void>;
 }
@@ -69,6 +70,7 @@ export function MemberFormModal({
   onOpenChange,
   member,
   activeMembers,
+  allMembers,
   canManageTtv,
   onSubmit,
 }: MemberFormModalProps) {
@@ -121,6 +123,14 @@ export function MemberFormModal({
   }, [open, member]);
 
   const recruiterOptions = activeMembers.filter((candidate) => candidate.id !== member?.id);
+  const departedRecruiterFallback =
+    member?.recruited_by_member_id &&
+    !recruiterOptions.some((candidate) => candidate.id === member.recruited_by_member_id)
+      ? (allMembers ?? []).find(
+          (candidate) =>
+            candidate.id === member.recruited_by_member_id && candidate.id !== member.id
+        ) ?? null
+      : null;
   const { year: joinYear, month: joinMonth } = parseIsoYearMonth(joinedAt);
   const showAutoTtvOption = !isEditing && canManageTtv && recruitedByMemberId.trim() !== '';
 
@@ -278,6 +288,11 @@ export function MemberFormModal({
             onChange={(e) => setRecruitedByMemberId(e.target.value)}
           >
             <option value="">-- Không có / Tự gia nhập --</option>
+            {departedRecruiterFallback && (
+              <option value={departedRecruiterFallback.id}>
+                {departedRecruiterFallback.ingame_name} ({departedRecruiterFallback.game_id}) — Đã rời clan
+              </option>
+            )}
             {recruiterOptions.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
                 {candidate.ingame_name} ({candidate.game_id})

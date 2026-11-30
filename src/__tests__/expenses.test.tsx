@@ -20,6 +20,7 @@ const mockStorageCreateSignedUrl = vi.fn();
 let activeProfile: Profile | null = null;
 let mockExpenses: Expense[] = [];
 let mockInsertError: { message: string } | null = null;
+let mockInsertThrow: Error | null = null;
 
 function createQueryBuilder(table: string) {
   const filters: Array<{ col: string; val: unknown }> = [];
@@ -75,6 +76,13 @@ function createQueryBuilder(table: string) {
     select: () => builder,
     insert: (payload: Record<string, unknown>) => {
       mockInsert(table, payload);
+      if (mockInsertThrow) {
+        return {
+          select: () => ({
+            single: () => Promise.reject(mockInsertThrow),
+          }),
+        };
+      }
       if (mockInsertError) {
         return {
           select: () => ({
@@ -239,10 +247,12 @@ function installCanvasImageMocks({
   naturalWidth = 2560,
   naturalHeight = 1280,
   webpSupported = true,
+  webpMimeOverride,
 }: {
   naturalWidth?: number;
   naturalHeight?: number;
   webpSupported?: boolean;
+  webpMimeOverride?: string;
 } = {}) {
   const drawImage = vi.fn();
   const canvasInstances: Array<{ width: number; height: number }> = [];
@@ -255,6 +265,10 @@ function installCanvasImageMocks({
         height: 0,
         getContext: vi.fn(() => ({ drawImage })),
         toBlob: vi.fn((cb: BlobCallback, type?: string) => {
+          if (type === 'image/webp' && webpMimeOverride) {
+            cb(new Blob(['fallback-bytes'], { type: webpMimeOverride }));
+            return;
+          }
           if (type === 'image/webp' && !webpSupported) {
             cb(null);
             return;
@@ -304,6 +318,7 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockInsertError = null;
+    mockInsertThrow = null;
 
     if (typeof globalThis.ResizeObserver === 'undefined') {
       vi.stubGlobal(
@@ -404,6 +419,20 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
     } finally {
       fallbackMocks.restore();
     }
+
+    // Browsers without WebP encoding return image/png instead of null; must fall back to image/jpeg
+    const silentPngMocks = installCanvasImageMocks({
+      naturalWidth: 1000,
+      naturalHeight: 500,
+      webpMimeOverride: 'image/png',
+    });
+    try {
+      const pngFile = new File(['png-bytes'], 'bill-safari.png', { type: 'image/png' });
+      const jpegFallbackBlob = await compressBillImage(pngFile);
+      expect(jpegFallbackBlob.type).toBe('image/jpeg');
+    } finally {
+      silentPngMocks.restore();
+    }
   });
 
   it('validates required fields (title, amount > 0, category, spent_at) and rejects non-positive amount on submit', async () => {
@@ -455,7 +484,7 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it('rejects non-image files in bill upload input with clear inline error', async () => {
+  it('rejects non-image files in bill upload input with clear inline error and still allows submitting without a bill', async () => {
     const user = userEvent.setup();
     render(<AppRoot />);
 
@@ -464,6 +493,10 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
     await user.click(screen.getByRole('button', { name: /Thêm khoản chi/i }));
     const dialog = await screen.findByRole('dialog');
 
+    await user.type(within(dialog).getByLabelText(/Tên khoản chi/i), 'Chi không cần bill');
+    await user.clear(within(dialog).getByLabelText(/Số tiền/i));
+    await user.type(within(dialog).getByLabelText(/Số tiền/i), '100000');
+
     const fileInput = within(dialog).getByLabelText(/Ảnh hoá đơn/i) as HTMLInputElement;
     const pdfFile = new File(['%PDF-1.4'], 'invoice.pdf', { type: 'application/pdf' });
 
@@ -471,6 +504,24 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Chỉ hỗ trợ tệp hình ảnh/i);
     expect(mockStorageUpload).not.toHaveBeenCalled();
+
+    // User decides to submit anyway without a bill -> must succeed cleanly
+    await user.click(within(dialog).getByRole('button', { name: /Lưu khoản chi/i }));
+
+    await waitFor(() => {
+      expect(mockInsert).toHaveBeenCalledWith(
+        'expenses',
+        expect.objectContaining({
+          title: 'Chi không cần bill',
+          amount: 100000,
+          bill_image_path: null,
+        })
+      );
+    });
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 
   it('hides Thêm khoản chi / Sửa / Xoá when can_manage_expenses is false, while still allowing row viewing and bill lightbox preview', async () => {
@@ -585,7 +636,7 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
     }
   });
 
-  it('removes newly uploaded bill from Storage if DB insert fails', async () => {
+  it('removes newly uploaded bill from Storage if DB insert fails or rejects unexpectedly', async () => {
     const user = userEvent.setup();
     const canvasMocks = installCanvasImageMocks({ naturalWidth: 1000, naturalHeight: 800 });
     mockInsertError = { message: 'Lỗi ghi cơ sở dữ liệu' };
@@ -613,6 +664,21 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
       const uploadedPath = mockStorageUpload.mock.calls[0][1] as string;
       expect(mockStorageRemove).toHaveBeenCalledWith('expense-bills', [uploadedPath]);
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Lỗi ghi cơ sở dữ liệu/i);
+
+      // Unexpected thrown rejection also rolls back uploaded bill
+      mockInsertError = null;
+      mockInsertThrow = new Error('Mất kết nối máy chủ');
+
+      await user.upload(within(dialog).getByLabelText(/Ảnh hoá đơn/i), imgFile);
+      await user.click(within(dialog).getByRole('button', { name: /Lưu khoản chi/i }));
+
+      await waitFor(() => {
+        expect(mockStorageUpload).toHaveBeenCalledTimes(2);
+        expect(mockStorageRemove).toHaveBeenCalledTimes(2);
+      });
+      const secondUploadedPath = mockStorageUpload.mock.calls[1][1] as string;
+      expect(mockStorageRemove).toHaveBeenLastCalledWith('expense-bills', [secondUploadedPath]);
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/Mất kết nối máy chủ/i);
     } finally {
       canvasMocks.restore();
     }

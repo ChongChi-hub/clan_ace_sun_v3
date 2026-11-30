@@ -508,6 +508,9 @@ describe('Audit Logs Viewer & Leader Admin Panel', () => {
 
     const fromInput = screen.getByLabelText(/Từ ngày/i);
     const toInput = screen.getByLabelText(/Đến ngày/i);
+    const dateRangeWrapper = fromInput.closest('div.grid');
+    expect(dateRangeWrapper?.className).toContain('lg:col-span-2');
+    expect(dateRangeWrapper?.parentElement?.className).toContain('lg:grid-cols-6');
     fireEvent.change(fromInput, { target: { value: '2026-04-12' } });
     fireEvent.change(toInput, { target: { value: '2026-04-12' } });
 

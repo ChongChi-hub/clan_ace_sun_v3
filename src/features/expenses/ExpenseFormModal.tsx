@@ -145,7 +145,7 @@ export function ExpenseFormModal({
       nextErrors.spentAt = 'Ngày chi không hợp lệ (định dạng YYYY-MM-DD).';
     }
 
-    if (errors.bill) {
+    if (billFile && errors.bill) {
       nextErrors.bill = errors.bill;
     }
 

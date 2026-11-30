@@ -18,7 +18,7 @@ export interface TtvMatrixTableProps {
   rows: TtvMatrixRow[];
   refDate: Date;
   canManageTtv: boolean;
-  savingCellKey: string | null;
+  savingCellKeys: Set<string>;
   isFiltered: boolean;
   onAdjustScore: (member: Member, month: number, delta: 1 | -1) => void;
   onSetScore: (member: Member, month: number, nextCount: number) => Promise<void>;
@@ -33,7 +33,7 @@ export function TtvMatrixTable({
   rows,
   refDate,
   canManageTtv,
-  savingCellKey,
+  savingCellKeys,
   isFiltered,
   onAdjustScore,
   onSetScore,
@@ -179,7 +179,7 @@ export function TtvMatrixTable({
                     {MONTHS.map((m) => {
                       const count = monthCounts.get(m) ?? 0;
                       const cellKey = `${member.id}:${m}`;
-                      const isSaving = savingCellKey === cellKey;
+                      const isSaving = savingCellKeys.has(cellKey);
                       const isEditingCell =
                         editingCell?.memberId === member.id && editingCell?.month === m;
 

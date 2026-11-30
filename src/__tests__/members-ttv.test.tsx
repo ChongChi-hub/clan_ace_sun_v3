@@ -19,6 +19,9 @@ let activeProfile: Profile | null = null;
 let mockMembers: Member[] = [];
 let mockFundEntries: FundEntry[] = [];
 let mockTtvRecords: TtvRecord[] = [];
+let mockTtvUpdateDeferred:
+  | ((id: string, resolved: { data: unknown; error: null }) => Promise<{ data: unknown; error: null }>)
+  | null = null;
 let mockSettings: ClanSettings = {
   id: 1,
   monthly_fund_amount: 50000,
@@ -165,9 +168,13 @@ function createQueryBuilder(table: string) {
             return r;
           });
         }
+        const resolved = { data: updated, error: null as null };
         return {
           select: () => ({
-            single: () => Promise.resolve({ data: updated, error: null }),
+            single: () =>
+              table === 'ttv_records' && mockTtvUpdateDeferred
+                ? mockTtvUpdateDeferred(String(val), resolved)
+                : Promise.resolve(resolved),
           }),
         };
       },
@@ -283,6 +290,7 @@ function createMemoryStorage(): Storage {
 describe('Members Soft-Leave Management & Dua Top TTV Leaderboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTtvUpdateDeferred = null;
 
     const memoryStorage = createMemoryStorage();
     Object.defineProperty(window, 'localStorage', {
@@ -710,6 +718,87 @@ describe('Members Soft-Leave Management & Dua Top TTV Leaderboard', () => {
           count: 12,
         })
       );
+    });
+  });
+
+  it('preserves a departed recruiter in MemberFormModal when editing a member', async () => {
+    const user = userEvent.setup();
+    // Make mem-4 (ACE_Bravo) recruited by mem-3 (ACE_Archived, who has left the clan)
+    mockMembers = mockMembers.map((m) =>
+      m.id === 'mem-4' ? { ...m, recruited_by_member_id: 'mem-3' } : m
+    );
+
+    window.location.hash = '#/members';
+    render(<AppRoot />);
+
+    const bravoIdCell = await screen.findByText('100004');
+    const bravoRow = bravoIdCell.closest('tr')!;
+    await user.click(within(bravoRow).getByRole('button', { name: /^Sửa ACE_Bravo/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    const recruiterSelect = within(dialog).getByLabelText(/Người tuyển/i) as HTMLSelectElement;
+    expect(recruiterSelect.value).toBe('mem-3');
+    expect(
+      within(recruiterSelect).getByRole('option', {
+        name: /ACE_Archived \(100003\) — Đã rời clan/i,
+      })
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: /Lưu thay đổi/i }));
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledWith(
+        'members',
+        expect.objectContaining({
+          recruited_by_member_id: 'mem-3',
+        }),
+        { col: 'id', val: 'mem-4' }
+      );
+    });
+  });
+
+  it('keeps concurrent TTV cell saves independently locked without unlocking early', async () => {
+    const user = userEvent.setup();
+    const pendingResolvers = new Map<string, () => void>();
+    mockTtvUpdateDeferred = (id, resolved) =>
+      new Promise((resolve) => {
+        pendingResolvers.set(id, () => resolve(resolved));
+      });
+
+    window.location.hash = '#/ttv';
+    render(<AppRoot />);
+    await screen.findByTestId('ttv-podium');
+
+    const alphaPlus = screen.getByRole('button', { name: /Tăng \+1 TTV tháng 1 cho ACE_Alpha/i });
+    const alphaMinus = screen.getByRole('button', { name: /Giảm -1 TTV tháng 1 cho ACE_Alpha/i });
+    const bravoPlus = screen.getByRole('button', { name: /Tăng \+1 TTV tháng 1 cho ACE_Bravo/i });
+    const bravoMinus = screen.getByRole('button', { name: /Giảm -1 TTV tháng 1 cho ACE_Bravo/i });
+
+    // Start save on cell A (ACE_Alpha T1, record ttv-1)
+    await user.click(alphaPlus);
+    expect(alphaPlus).toBeDisabled();
+    expect(alphaMinus).toBeDisabled();
+    expect(bravoPlus).toBeEnabled();
+
+    // Start concurrent save on cell B (ACE_Bravo T1, record ttv-3)
+    await user.click(bravoPlus);
+    expect(bravoPlus).toBeDisabled();
+    expect(bravoMinus).toBeDisabled();
+    // Cell A MUST still be disabled while both are in flight
+    expect(alphaPlus).toBeDisabled();
+    expect(alphaMinus).toBeDisabled();
+
+    // Resolve cell A first -> cell A unlocks, cell B remains locked
+    pendingResolvers.get('ttv-1')?.();
+    await waitFor(() => {
+      expect(alphaPlus).toBeEnabled();
+    });
+    expect(bravoPlus).toBeDisabled();
+
+    // Resolve cell B -> cell B unlocks
+    pendingResolvers.get('ttv-3')?.();
+    await waitFor(() => {
+      expect(bravoPlus).toBeEnabled();
     });
   });
 });

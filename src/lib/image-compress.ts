@@ -68,13 +68,18 @@ export async function compressBillImage(
   ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
 
   const webpBlob = await canvasToBlob(canvas, 'image/webp', quality);
-  if (webpBlob) {
+  if (webpBlob && webpBlob.type === 'image/webp') {
     return webpBlob;
   }
 
   const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', quality);
-  if (jpegBlob) {
+  if (jpegBlob && jpegBlob.type === 'image/jpeg') {
     return jpegBlob;
+  }
+
+  const fallbackBlob = jpegBlob ?? webpBlob;
+  if (fallbackBlob) {
+    return fallbackBlob;
   }
 
   throw new Error('Không thể nén ảnh hoá đơn.');

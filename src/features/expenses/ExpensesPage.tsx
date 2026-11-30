@@ -69,15 +69,21 @@ async function bestEffortRemoveBill(path: string | null | undefined): Promise<vo
   }
 }
 
+const BILL_EXT_BY_MIME: Record<string, string> = {
+  'image/webp': 'webp',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+};
+
 async function uploadCompressedBill(file: File, year: number): Promise<string> {
   const blob = await compressBillImage(file, { maxWidth: 1280, quality: 0.8 });
   if (blob.size > MAX_BILL_BYTES) {
     throw new Error('Ảnh hoá đơn sau khi nén vẫn vượt quá giới hạn 5 MB.');
   }
 
-  const ext = blob.type === 'image/jpeg' ? 'jpg' : 'webp';
-  const path = `${year}/${generateBillFileId()}.${ext}`;
   const contentType = blob.type || 'image/webp';
+  const ext = BILL_EXT_BY_MIME[contentType] ?? 'webp';
+  const path = `${year}/${generateBillFileId()}.${ext}`;
 
   const { error } = await supabase.storage
     .from('expense-bills')
@@ -168,13 +174,56 @@ export function ExpensesPage() {
       uploadedNewPath = await uploadCompressedBill(payload.billFile, payload.year);
     }
 
-    if (editingTarget) {
-      const oldPath = editingTarget.bill_image_path;
-      const nextBillPath = uploadedNewPath ?? (payload.removeExistingBill ? null : oldPath);
+    let dbSaved = false;
+    try {
+      if (editingTarget) {
+        const oldPath = editingTarget.bill_image_path;
+        const nextBillPath = uploadedNewPath ?? (payload.removeExistingBill ? null : oldPath);
 
-      const { data, error: updateError } = await supabase
+        const { data, error: updateError } = await supabase
+          .from('expenses')
+          .update({
+            year: payload.year,
+            month: payload.month,
+            title: payload.title,
+            category: payload.category,
+            amount: payload.amount,
+            spent_at: payload.spentAt,
+            note: payload.note,
+            bill_image_path: nextBillPath,
+          })
+          .eq('id', editingTarget.id)
+          .select()
+          .single();
+
+        if (updateError) {
+          throw new Error(updateError.message || 'Không thể cập nhật khoản chi.');
+        }
+
+        dbSaved = true;
+
+        if (oldPath && oldPath !== nextBillPath) {
+          await bestEffortRemoveBill(oldPath);
+        }
+
+        const updated = data as Expense;
+        setExpenses((prev) =>
+          updated.year === selectedYear
+            ? sortExpensesDesc(prev.map((item) => (item.id === updated.id ? updated : item)))
+            : prev.filter((item) => item.id !== updated.id)
+        );
+
+        toast({
+          variant: 'success',
+          title: 'Đã cập nhật khoản chi',
+          description: `${updated.title} — ${formatVnd(updated.amount)}`,
+        });
+        return;
+      }
+
+      const { data, error: insertError } = await supabase
         .from('expenses')
-        .update({
+        .insert({
           year: payload.year,
           month: payload.month,
           title: payload.title,
@@ -182,71 +231,34 @@ export function ExpensesPage() {
           amount: payload.amount,
           spent_at: payload.spentAt,
           note: payload.note,
-          bill_image_path: nextBillPath,
+          bill_image_path: uploadedNewPath,
+          created_by: profile?.id ?? null,
         })
-        .eq('id', editingTarget.id)
         .select()
         .single();
 
-      if (updateError) {
-        if (uploadedNewPath) {
-          await bestEffortRemoveBill(uploadedNewPath);
-        }
-        throw new Error(updateError.message || 'Không thể cập nhật khoản chi.');
+      if (insertError) {
+        throw new Error(insertError.message || 'Không thể lưu khoản chi mới.');
       }
 
-      if (oldPath && oldPath !== nextBillPath) {
-        await bestEffortRemoveBill(oldPath);
-      }
+      dbSaved = true;
 
-      const updated = data as Expense;
-      setExpenses((prev) =>
-        updated.year === selectedYear
-          ? sortExpensesDesc(prev.map((item) => (item.id === updated.id ? updated : item)))
-          : prev.filter((item) => item.id !== updated.id)
-      );
+      const created = data as Expense;
+      if (created.year === selectedYear) {
+        setExpenses((prev) => sortExpensesDesc([created, ...prev]));
+      }
 
       toast({
         variant: 'success',
-        title: 'Đã cập nhật khoản chi',
-        description: `${updated.title} — ${formatVnd(updated.amount)}`,
+        title: 'Đã thêm khoản chi',
+        description: `${created.title} — ${formatVnd(created.amount)}`,
       });
-      return;
-    }
-
-    const { data, error: insertError } = await supabase
-      .from('expenses')
-      .insert({
-        year: payload.year,
-        month: payload.month,
-        title: payload.title,
-        category: payload.category,
-        amount: payload.amount,
-        spent_at: payload.spentAt,
-        note: payload.note,
-        bill_image_path: uploadedNewPath,
-        created_by: profile?.id ?? null,
-      })
-      .select()
-      .single();
-
-    if (insertError) {
-      if (uploadedNewPath) {
+    } catch (err) {
+      if (uploadedNewPath && !dbSaved) {
         await bestEffortRemoveBill(uploadedNewPath);
       }
-      throw new Error(insertError.message || 'Không thể lưu khoản chi mới.');
+      throw err;
     }
-
-    const created = data as Expense;
-    if (created.year === selectedYear) {
-      setExpenses((prev) => sortExpensesDesc([created, ...prev]));
-    }
-
-    toast({
-      variant: 'success',
-      title: 'Đã thêm khoản chi',
-      description: `${created.title} — ${formatVnd(created.amount)}`,
-    });
   };
 
   const handleConfirmDelete = async () => {

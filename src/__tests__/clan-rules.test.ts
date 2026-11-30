@@ -369,6 +369,45 @@ describe('buildUnpaidQuickReport & formatters', () => {
     expect(lines[2]).toContain('30000');
   });
 
+  it('neutralizes CSV formula injection prefixes in text fields while keeping numeric fields unquoted', () => {
+    const formulaMembers: Member[] = [
+      makeMember({
+        id: 'm-eq',
+        ingame_name: '=SUM(A1:A2)',
+        game_id: '+123456',
+        facebook_name: '-cmd|calc',
+        joined_at: '2026-01-01',
+        sort_order: 1,
+      }),
+      makeMember({
+        id: 'm-at',
+        ingame_name: '@HYPERLINK("https://evil.test")',
+        game_id: '\t999',
+        facebook_name: '\r=1+1',
+        joined_at: '2026-01-01',
+        sort_order: 2,
+      }),
+    ];
+
+    const report = buildUnpaidQuickReport({
+      members: formulaMembers,
+      yearEntries: [],
+      year: 2026,
+      month: 12,
+      monthlyFee: 50000,
+    });
+
+    const csv = buildUnpaidReportCsv(report);
+    expect(csv).toContain("'=SUM(A1:A2)");
+    expect(csv).toContain("'+123456");
+    expect(csv).toContain("'-cmd|calc");
+    expect(csv).toContain('"\'@HYPERLINK(""https://evil.test"")"');
+    expect(csv).toContain("'\t999");
+    expect(csv).toContain('"\'\r=1+1"');
+    // Numeric columns (STT, paidAmount, missingAmount) remain plain unquoted numbers
+    expect(csv).toContain(',0,50000,Chưa đóng');
+  });
+
   it('formats a clean celebration message when everyone has paid in full', () => {
     const members = [makeMember({ id: 'm-1', joined_at: '2026-01-01' })];
     const entries = [makeEntry({ member_id: 'm-1', year: 2026, month: 12, amount: 50000 })];
