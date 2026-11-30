@@ -287,4 +287,16 @@ describe('Auth gate & permissions', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(window.localStorage.getItem('clan-ace-sun-theme')).toBe('light');
   });
+
+  it('displays a live clock with time and date next to the year selector', async () => {
+    const leaderProfile = makeProfile({ role: 'leader', status: 'active', display_name: 'Leader Sun' });
+    mockGetSession.mockResolvedValue({ data: { session: makeSession(leaderProfile.id) }, error: null });
+    mockMaybeSingle.mockResolvedValue({ data: leaderProfile, error: null });
+
+    render(<AppRoot />);
+
+    const clock = await screen.findByTestId('header-clock');
+    expect(clock).toHaveTextContent(/\d{2}:\d{2}:\d{2}/);
+    expect(clock).toHaveTextContent(/\d{2}\/\d{2}\/\d{4}/);
+  });
 });

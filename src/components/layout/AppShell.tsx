@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Clock,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -121,6 +122,46 @@ function SidebarNav({
         );
       })}
     </nav>
+  );
+}
+
+function formatHeaderTime(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+function formatHeaderDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+function HeaderClock() {
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const timeText = formatHeaderTime(now);
+  const dateText = formatHeaderDate(now);
+
+  return (
+    <time
+      dateTime={now.toISOString()}
+      data-testid="header-clock"
+      title={`Thời gian hiện tại: ${timeText} — ${dateText}`}
+      className="hidden sm:inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-2.5 text-xs font-mono-data text-[var(--text-primary)] whitespace-nowrap"
+    >
+      <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--brand-amber)]" aria-hidden="true" />
+      <span>{timeText}</span>
+      <span className="hidden md:inline text-[var(--text-muted)]" aria-hidden="true">
+        •
+      </span>
+      <span className="hidden md:inline text-[var(--text-muted)]">{dateText}</span>
+    </time>
   );
 }
 
@@ -245,6 +286,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
+              <HeaderClock />
+
               <div className="w-24 sm:w-28">
                 <Select
                   aria-label="Chọn năm"
