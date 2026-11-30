@@ -132,7 +132,8 @@ export function ExpenseFormModal({
     }
 
     const parsedAmount = Number(amountInput.replace(/[^\d.-]/g, ''));
-    if (!amountInput.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    const roundedAmount = Math.round(parsedAmount);
+    if (!amountInput.trim() || !Number.isFinite(parsedAmount) || roundedAmount <= 0) {
       nextErrors.amount = 'Số tiền phải lớn hơn 0 đ.';
     }
 
@@ -170,7 +171,7 @@ export function ExpenseFormModal({
       await onSave({
         title: trimmedTitle,
         category,
-        amount: Math.round(parsedAmount),
+        amount: roundedAmount,
         spentAt: trimmedSpentAt,
         year: parsedDate.year,
         month: parsedDate.month,

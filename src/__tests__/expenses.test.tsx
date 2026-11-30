@@ -445,6 +445,14 @@ describe('Expenses Management, Compression, Storage & Category Chart', () => {
 
     expect(await within(dialog).findByText(/Số tiền phải lớn hơn 0/i)).toBeInTheDocument();
     expect(mockInsert).not.toHaveBeenCalled();
+
+    // Fractional amount rounding to 0 (e.g. "0.4") is rejected and never inserts amount: 0
+    await user.clear(amountInput);
+    await user.type(amountInput, '0.4');
+    await user.click(within(dialog).getByRole('button', { name: /Lưu khoản chi/i }));
+
+    expect(await within(dialog).findByText(/Số tiền phải lớn hơn 0/i)).toBeInTheDocument();
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
   it('rejects non-image files in bill upload input with clear inline error', async () => {
