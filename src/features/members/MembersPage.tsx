@@ -24,7 +24,7 @@ import {
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { useToast } from '../../components/ui/Toast';
-import { isMemberInActiveRoster } from '../../lib/clan-rules';
+import { compareMembersByRoleAndOrder, isMemberInActiveRoster } from '../../lib/clan-rules';
 import { cn } from '../../lib/cn';
 import { safeExternalUrl } from '../../lib/format';
 import { fetchAllPages } from '../../lib/pagination';
@@ -159,8 +159,12 @@ export function MembersPage() {
   const refDate = getLocalCalendarUtcMidnight();
   const memberById = new Map(members.map((item) => [item.id, item]));
 
-  const activeRosterMembers = members.filter((member) => isMemberInActiveRoster(member, refDate));
-  const leftRosterMembers = members.filter((member) => !isMemberInActiveRoster(member, refDate));
+  const activeRosterMembers = members
+    .filter((member) => isMemberInActiveRoster(member, refDate))
+    .sort(compareMembersByRoleAndOrder);
+  const leftRosterMembers = members
+    .filter((member) => !isMemberInActiveRoster(member, refDate))
+    .sort(compareMembersByRoleAndOrder);
   const pendingLeaveCount = activeRosterMembers.filter((member) => !member.is_active).length;
 
   const baseList = activeTab === 'active' ? activeRosterMembers : leftRosterMembers;

@@ -9,6 +9,29 @@ import { formatVnd, getJoinYearMonth, toYearMonthIndex } from './format';
 
 const BQT_ROLES = new Set<ClanRole>(['Leader', 'Co-Leader', 'QTV']);
 
+const CLAN_ROLE_RANK: Record<ClanRole, number> = {
+  Leader: 1,
+  'Co-Leader': 2,
+  QTV: 3,
+  'Thành viên chính thức': 4,
+  'Thành viên': 5,
+};
+
+/**
+ * Sorts members by clan role hierarchy (Leader -> Co-Leader -> QTV -> Chính thức -> Thành viên),
+ * then `sort_order`, then Vietnamese alphabetical `ingame_name`.
+ */
+export function compareMembersByRoleAndOrder(a: Member, b: Member): number {
+  const roleDiff = (CLAN_ROLE_RANK[a.clan_role] ?? 99) - (CLAN_ROLE_RANK[b.clan_role] ?? 99);
+  if (roleDiff !== 0) {
+    return roleDiff;
+  }
+  if (a.sort_order !== b.sort_order) {
+    return a.sort_order - b.sort_order;
+  }
+  return a.ingame_name.localeCompare(b.ingame_name, 'vi');
+}
+
 export type UnpaidStatus = 'unpaid' | 'underpaid';
 
 /** Summary KPIs rendered on the Fund Dashboard for the selected year and all-time cash balance. */
@@ -234,12 +257,7 @@ export function buildUnpaidQuickReport(input: {
 
   const billableMembers = members
     .filter((member) => isMemberBillableForMonth(member, year, month))
-    .sort((a, b) => {
-      if (a.sort_order !== b.sort_order) {
-        return a.sort_order - b.sort_order;
-      }
-      return a.ingame_name.localeCompare(b.ingame_name, 'vi');
-    });
+    .sort(compareMembersByRoleAndOrder);
 
   const unpaidMembers: UnpaidMemberItem[] = [];
   let paidCount = 0;

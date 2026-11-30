@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  compareMembersByRoleAndOrder,
   isMemberInActiveRoster,
   isMemberVisibleInYearMatrix,
   isMemberBillableForMonth,
@@ -322,16 +323,6 @@ describe('buildUnpaidQuickReport & formatters', () => {
 
     expect(report.unpaidMembers).toEqual([
       {
-        memberId: 'm-unpaid',
-        ingameName: '『ACE』ChuaDong',
-        gameId: '222',
-        facebookName: 'Chua Dong',
-        clanRole: 'Thành viên',
-        paidAmount: 0,
-        missingAmount: 50000,
-        status: 'unpaid',
-      },
-      {
         memberId: 'm-underpaid',
         ingameName: '『ACE』DongThieu, "Pro"',
         gameId: '333',
@@ -340,6 +331,16 @@ describe('buildUnpaidQuickReport & formatters', () => {
         paidAmount: 20000,
         missingAmount: 30000,
         status: 'underpaid',
+      },
+      {
+        memberId: 'm-unpaid',
+        ingameName: '『ACE』ChuaDong',
+        gameId: '222',
+        facebookName: 'Chua Dong',
+        clanRole: 'Thành viên',
+        paidAmount: 0,
+        missingAmount: 50000,
+        status: 'unpaid',
       },
     ]);
 
@@ -360,13 +361,13 @@ describe('buildUnpaidQuickReport & formatters', () => {
     const lines = csv.slice(1).trim().split(/\r?\n/);
     expect(lines).toHaveLength(3);
     expect(lines[0]).toContain('Tên Ingame');
-    expect(lines[1]).toContain('『ACE』ChuaDong');
-    expect(lines[1]).toContain('Chưa đóng');
-    expect(lines[1]).toContain('50000');
-    expect(lines[2]).toContain('"『ACE』DongThieu, ""Pro"""');
-    expect(lines[2]).toContain('Đóng thiếu');
-    expect(lines[2]).toContain('20000');
-    expect(lines[2]).toContain('30000');
+    expect(lines[1]).toContain('"『ACE』DongThieu, ""Pro"""');
+    expect(lines[1]).toContain('Đóng thiếu');
+    expect(lines[1]).toContain('20000');
+    expect(lines[1]).toContain('30000');
+    expect(lines[2]).toContain('『ACE』ChuaDong');
+    expect(lines[2]).toContain('Chưa đóng');
+    expect(lines[2]).toContain('50000');
   });
 
   it('neutralizes CSV formula injection prefixes in text fields while keeping numeric fields unquoted', () => {
@@ -424,5 +425,26 @@ describe('buildUnpaidQuickReport & formatters', () => {
     const text = formatMessengerUnpaidText(report, '25/12/2026');
     expect(text).toContain('1/1');
     expect(text).toContain('đã hoàn thành');
+  });
+
+  it('sorts members by clan role hierarchy (Leader -> Co-Leader -> QTV -> Chính thức -> Thành viên) regardless of sort_order', () => {
+    const unordered = [
+      makeMember({ id: 'm-tv', ingame_name: 'ACE_TV', clan_role: 'Thành viên', sort_order: 0 }),
+      makeMember({ id: 'm-qtv', ingame_name: 'ACE_QTV', clan_role: 'QTV', sort_order: 4 }),
+      makeMember({ id: 'm-ct', ingame_name: 'ACE_CT', clan_role: 'Thành viên chính thức', sort_order: 0 }),
+      makeMember({ id: 'm-co2', ingame_name: 'ACE_Co2', clan_role: 'Co-Leader', sort_order: 3 }),
+      makeMember({ id: 'm-lead', ingame_name: 'ACE_Leader', clan_role: 'Leader', sort_order: 1 }),
+      makeMember({ id: 'm-co1', ingame_name: 'ACE_Co1', clan_role: 'Co-Leader', sort_order: 2 }),
+    ];
+
+    const sorted = [...unordered].sort(compareMembersByRoleAndOrder);
+    expect(sorted.map((m) => m.id)).toEqual([
+      'm-lead',
+      'm-co1',
+      'm-co2',
+      'm-qtv',
+      'm-ct',
+      'm-tv',
+    ]);
   });
 });

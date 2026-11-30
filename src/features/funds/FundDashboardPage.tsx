@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { useToast } from '../../components/ui/Toast';
 import {
+  compareMembersByRoleAndOrder,
   computeFundSummary,
   isMemberBillableForMonth,
   isMemberInActiveRoster,
@@ -111,9 +112,10 @@ export function FundDashboardPage() {
 
   const normalizedQuery = deferredSearch.trim().toLowerCase();
 
-  // Derive visible and filtered matrix rows during render
+  // Derive visible and filtered matrix rows during render (ordered Leader -> Co-Leader -> QTV -> Thành viên)
   const allYearRows: MemberMatrixRow[] = members
     .filter((member) => isMemberVisibleInYearMatrix(member, selectedYear, yearEntries, refDate))
+    .sort(compareMembersByRoleAndOrder)
     .map((member) => {
       const memberEntries = entriesByMember.get(member.id) ?? [];
       const monthlyEntries = new Map<number, FundEntry>();

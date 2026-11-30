@@ -6,7 +6,7 @@ import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { useToast } from '../../components/ui/Toast';
-import { isMemberInActiveRoster } from '../../lib/clan-rules';
+import { compareMembersByRoleAndOrder, isMemberInActiveRoster } from '../../lib/clan-rules';
 import { cn } from '../../lib/cn';
 import { fetchAllPages } from '../../lib/pagination';
 import { supabase } from '../../lib/supabase';
@@ -151,10 +151,7 @@ export function TtvPage() {
     if (b.yearTotal !== a.yearTotal) {
       return b.yearTotal - a.yearTotal;
     }
-    if (a.member.sort_order !== b.member.sort_order) {
-      return a.member.sort_order - b.member.sort_order;
-    }
-    return a.member.ingame_name.localeCompare(b.member.ingame_name, 'vi');
+    return compareMembersByRoleAndOrder(a.member, b.member);
   });
 
   // Podium entries (ranked over ALL eligible members, independent of table search filter)
