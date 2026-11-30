@@ -163,6 +163,38 @@ describe('Auth gate & permissions', () => {
     });
   });
 
+  it('does not flash PendingApprovalView while profile fetch is still resolving during sign-in', async () => {
+    const user = userEvent.setup();
+    const activeProfile = makeProfile({ role: 'leader', status: 'active', display_name: 'Leader Sun' });
+    const session = makeSession(activeProfile.id);
+
+    let resolveProfile!: (value: { data: Profile | null; error: null }) => void;
+    const pendingProfilePromise = new Promise<{ data: Profile | null; error: null }>((resolve) => {
+      resolveProfile = resolve;
+    });
+
+    mockSignInWithPassword.mockResolvedValue({ data: { session, user: session.user }, error: null });
+    mockMaybeSingle.mockReturnValue(pendingProfilePromise);
+
+    render(<AppRoot />);
+
+    await user.type(await screen.findByLabelText(/Tên đăng nhập/i), 'leader_sun');
+    await user.type(screen.getByLabelText(/^Mật khẩu$/i), 'secret123');
+    await user.click(screen.getByRole('button', { name: /^Đăng nhập$/i }));
+
+    await waitFor(() => {
+      expect(mockSignInWithPassword).toHaveBeenCalledTimes(1);
+    });
+
+    // While profile fetch is still pending, PendingApprovalView must NOT flash
+    expect(screen.queryByText(/Chưa đồng bộ hồ sơ BQT/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/chờ Leader duyệt/i)).not.toBeInTheDocument();
+
+    // Once profile resolves as active, navigate straight into AppShell
+    resolveProfile({ data: activeProfile, error: null });
+    expect(await screen.findByRole('navigation', { name: /Điều hướng chính/i })).toBeInTheDocument();
+  });
+
   it('shows PendingApprovalView for pending user and does NOT render clan navigation or fund data', async () => {
     const pendingProfile = makeProfile({ status: 'pending', username: 'new_qtv', display_name: 'New QTV' });
     mockGetSession.mockResolvedValue({ data: { session: makeSession(pendingProfile.id) }, error: null });

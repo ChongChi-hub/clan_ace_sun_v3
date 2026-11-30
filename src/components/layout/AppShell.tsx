@@ -171,7 +171,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
   return (
     <AppShellContext.Provider value={contextValue}>
-      <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-x-hidden">
+      <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-x-clip">
         {/* Desktop Sidebar */}
         <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <BrandMark />

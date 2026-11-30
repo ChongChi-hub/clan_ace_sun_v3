@@ -88,9 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const seq = ++seqRef.current;
       if (!mountedRef.current) return;
 
-      setSession(nextSession);
-
       if (!nextSession?.user) {
+        setSession(nextSession);
         setProfile(null);
         setLoading(false);
         return;
@@ -99,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextProfile = await fetchProfile(nextSession.user.id);
       if (!mountedRef.current || seq !== seqRef.current) return;
 
+      setSession(nextSession);
       setProfile(nextProfile);
       setLoading(false);
     },
