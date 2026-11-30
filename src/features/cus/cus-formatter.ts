@@ -32,6 +32,9 @@ export const CUS_MAP_PRESETS = [
   'Sanhok (S)',
   'Vikendi (V)',
   'Rondo (R)',
+  'Livik (L)',
+  'Nusa (N)',
+  'Karakin (K)',
 ] as const;
 
 export const CUS_MATCH_RULE_PRESETS = [

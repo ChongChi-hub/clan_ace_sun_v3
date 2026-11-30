@@ -152,6 +152,13 @@ describe('Thông báo CUS generator & sidebar navigation', () => {
     expect(preview.value).toContain('vô Box Thông Báo lấy ID nhé');
 
     // Change Map via quick preset button & Mode to SQUAD & fill Room ID
+    expect(screen.getByRole('button', { name: 'Livik (L)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nusa (N)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Karakin (K)' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Livik (L)' }));
+    expect(preview.value).toContain('Livik (L)');
+
     await user.click(screen.getByRole('button', { name: 'Erangel (E)' }));
     await user.selectOptions(screen.getByLabelText(/Chế độ chơi/i), 'SQUAD');
     await user.type(screen.getByLabelText(/ID Phòng/i), '884422');
