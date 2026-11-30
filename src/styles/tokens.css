@@ -103,7 +103,7 @@
 
   /* MASTER.md semantic compatibility aliases */
   --color-primary: var(--brand-cobalt);
-  --color-on-primary: var(--palette-white);
+  --color-on-primary: var(--palette-slate-950);
   --color-accent: var(--brand-amber);
   --color-on-accent: var(--palette-slate-950);
   --color-background: var(--bg-canvas);
@@ -153,7 +153,7 @@
   --text-muted: var(--palette-slate-600);
   --text-inverse: var(--palette-white);
 
-  --brand-amber: var(--palette-amber-600);
+  --brand-amber: var(--palette-amber-700);
   --brand-amber-strong: var(--palette-amber-700);
   --brand-cobalt: var(--palette-cobalt-800);
   --brand-cobalt-strong: var(--palette-cobalt-900);
@@ -195,7 +195,7 @@
   --card-shadow: var(--shadow-sm);
 
   --button-primary-bg: var(--brand-amber);
-  --button-primary-fg: var(--palette-white);
+  --button-primary-fg: var(--on-accent);
   --button-secondary-bg: var(--bg-surface);
   --button-secondary-fg: var(--brand-cobalt);
   --button-secondary-border: var(--brand-cobalt);
