@@ -7,6 +7,8 @@ import { LoginPage } from './features/auth/LoginPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
 import { ExpensesPage } from './features/expenses/ExpensesPage';
 import { FundDashboardPage } from './features/funds/FundDashboardPage';
+import { MembersPage } from './features/members/MembersPage';
+import { TtvPage } from './features/ttv/TtvPage';
 
 function RoutePlaceholder({ title, description }: { title: string; description: string }) {
   const { selectedYear } = useAppShell();
@@ -39,24 +41,8 @@ export function AppRoot() {
               <Route element={<AppShell />}>
                 <Route path="/" element={<FundDashboardPage />} />
                 <Route path="/expenses" element={<ExpensesPage />} />
-                <Route
-                  path="/ttv"
-                  element={
-                    <RoutePlaceholder
-                      title="Đua Top TTV"
-                      description="Bảng xếp hạng tuyển thành viên hàng tháng và xuất ảnh vinh danh."
-                    />
-                  }
-                />
-                <Route
-                  path="/members"
-                  element={
-                    <RoutePlaceholder
-                      title="Thành viên"
-                      description="Danh sách thành viên hoạt động, đã rời Clan và người tuyển."
-                    />
-                  }
-                />
+                <Route path="/ttv" element={<TtvPage />} />
+                <Route path="/members" element={<MembersPage />} />
                 <Route
                   path="/logs"
                   element={
