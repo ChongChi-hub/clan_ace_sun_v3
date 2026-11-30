@@ -12,6 +12,7 @@ import {
   Clock,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Moon,
   Receipt,
@@ -84,6 +85,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/expenses', label: 'Chi quỹ & Bill', icon: Receipt },
   { to: '/ttv', label: 'Đua Top TTV', icon: Trophy },
   { to: '/members', label: 'Thành viên', icon: Users },
+  { to: '/cus', label: 'Thông báo CUS', icon: Megaphone },
   { to: '/logs', label: 'Nhật ký Log', icon: ScrollText },
   { to: '/admin', label: 'Phân quyền & Cài đặt', icon: ShieldCheck, leaderOnly: true },
 ];

@@ -5,6 +5,7 @@ import { AdminSettingsPage } from './features/admin/AdminSettingsPage';
 import { AuthProvider } from './features/auth/AuthContext';
 import { LoginPage } from './features/auth/LoginPage';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { CusAnnouncementPage } from './features/cus/CusAnnouncementPage';
 import { ExpensesPage } from './features/expenses/ExpensesPage';
 import { FundDashboardPage } from './features/funds/FundDashboardPage';
 import { AuditLogsPage } from './features/logs/AuditLogsPage';
@@ -25,6 +26,7 @@ export function AppRoot() {
                 <Route path="/expenses" element={<ExpensesPage />} />
                 <Route path="/ttv" element={<TtvPage />} />
                 <Route path="/members" element={<MembersPage />} />
+                <Route path="/cus" element={<CusAnnouncementPage />} />
                 <Route path="/logs" element={<AuditLogsPage />} />
                 <Route element={<ProtectedRoute requiredRole="leader" />}>
                   <Route path="/admin" element={<AdminSettingsPage />} />
