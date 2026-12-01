@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatChatTimestamp, formatPresenceStatus } from '../features/chat/chat-utils';
+import { getMessageRoomKey } from '../features/chat/ChatContext';
 
 const mockRpc = vi.fn();
 
@@ -49,6 +50,53 @@ describe('Chat timestamp & presence formatting', () => {
 
     const fifteenDaysAgo = new Date(now.getTime() - 15 * 86400 * 1000).toISOString();
     expect(formatPresenceStatus(false, fifteenDaysAgo, now)).toBe('Offline 7 ngày trước');
+  });
+
+  it('computes conversation room key for group and 1-1 direct messages', () => {
+    expect(
+      getMessageRoomKey(
+        {
+          id: '1',
+          sender_id: 'u1',
+          sender_name: 'A',
+          sender_role: 'leader',
+          recipient_id: null,
+          content: 'hi',
+          created_at: '2026-12-01T00:00:00Z',
+        },
+        'u1'
+      )
+    ).toBe('group');
+
+    expect(
+      getMessageRoomKey(
+        {
+          id: '2',
+          sender_id: 'u1',
+          sender_name: 'A',
+          sender_role: 'leader',
+          recipient_id: 'u2',
+          content: 'dm',
+          created_at: '2026-12-01T00:00:00Z',
+        },
+        'u1'
+      )
+    ).toBe('u2');
+
+    expect(
+      getMessageRoomKey(
+        {
+          id: '3',
+          sender_id: 'u2',
+          sender_name: 'B',
+          sender_role: 'qtv',
+          recipient_id: 'u1',
+          content: 'reply',
+          created_at: '2026-12-01T00:00:00Z',
+        },
+        'u1'
+      )
+    ).toBe('u2');
   });
 });
 

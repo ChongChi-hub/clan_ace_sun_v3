@@ -191,6 +191,7 @@ export interface ChatMessage {
   sender_id: string;
   sender_name: string;
   sender_role: string;
+  recipient_id?: string | null;
   content: string;
   created_at: string;
 }

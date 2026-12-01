@@ -46,17 +46,32 @@ function MemberPresenceRow({
   member,
   isOnline,
   isSelf,
+  isSelected,
+  unread,
   now,
+  onSelect,
 }: {
   member: StaffPresenceProfile;
   isOnline: boolean;
   isSelf: boolean;
+  isSelected: boolean;
+  unread: number;
   now: Date;
+  onSelect: () => void;
 }) {
   const statusText = formatPresenceStatus(isOnline, member.last_seen_at, now);
 
   return (
-    <div className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--bg-elevated)]/70">
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer',
+        isSelected
+          ? 'bg-[var(--brand-amber)]/15 border border-[var(--brand-amber)]/35'
+          : 'border border-transparent hover:bg-[var(--bg-elevated)]/70'
+      )}
+    >
       <div className="relative shrink-0">
         <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-semibold text-[var(--text-primary)]">
           {getInitials(member.display_name || member.username)}
@@ -93,17 +108,34 @@ function MemberPresenceRow({
           </span>
         </div>
       </div>
-    </div>
+
+      {unread > 0 && (
+        <span className="inline-flex min-w-5 h-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-amber)] px-1.5 text-[11px] font-bold text-slate-950">
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
+    </button>
   );
 }
 
 /**
- * Real-time Messenger-style internal chat page for active BQT staff (`/chat`).
+ * Real-time Messenger-style internal chat page for active BQT staff (`/chat`),
+ * supporting both BQT Group Chat and 1-1 Direct Messages.
  */
 export function BqtChatPage() {
   const { profile } = useAuth();
-  const { messages, staffProfiles, onlineUserIds, loading, sending, sendMessage, markAsRead } =
-    useChat();
+  const {
+    messages,
+    staffProfiles,
+    onlineUserIds,
+    activeConversationId,
+    setActiveConversationId,
+    unreadByRoom,
+    loading,
+    sending,
+    sendMessage,
+    markAsRead,
+  } = useChat();
   const { toast } = useToast();
 
   const [draft, setDraft] = useState('');
@@ -121,20 +153,6 @@ export function BqtChatPage() {
     return () => clearInterval(timer);
   }, []);
 
-  // Clear unread badge on mount and whenever new messages arrive while viewing /chat
-  useEffect(() => {
-    markAsRead();
-  }, [markAsRead, messages.length]);
-
-  // Auto-scroll to the latest message
-  useEffect(() => {
-    const el = messagesEndRef.current;
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: initialScrollDoneRef.current ? 'smooth' : 'auto' });
-      initialScrollDoneRef.current = true;
-    }
-  }, [messages.length]);
-
   const sortedStaff = useMemo(() => {
     return [...staffProfiles].sort((a, b) => {
       const aOnline = onlineUserIds.has(a.id) || a.id === profile?.id;
@@ -150,13 +168,51 @@ export function BqtChatPage() {
     return sortedStaff.filter((m) => onlineUserIds.has(m.id) || m.id === profile?.id).length;
   }, [sortedStaff, onlineUserIds, profile?.id]);
 
+  const activePeer = useMemo(() => {
+    if (activeConversationId === 'group') return null;
+    return sortedStaff.find((m) => m.id === activeConversationId) ?? null;
+  }, [activeConversationId, sortedStaff]);
+
+  const visibleMessages = useMemo(() => {
+    if (activeConversationId === 'group') {
+      return messages.filter((msg) => !msg.recipient_id);
+    }
+    const selfId = profile?.id;
+    if (!selfId) return [];
+    return messages.filter(
+      (msg) =>
+        (msg.sender_id === selfId && msg.recipient_id === activeConversationId) ||
+        (msg.sender_id === activeConversationId && msg.recipient_id === selfId)
+    );
+  }, [messages, activeConversationId, profile?.id]);
+
+  // Clear unread badge on mount and whenever viewing the active conversation
+  useEffect(() => {
+    markAsRead();
+  }, [markAsRead, activeConversationId, visibleMessages.length]);
+
+  // Auto-scroll to the latest message
+  useEffect(() => {
+    const el = messagesEndRef.current;
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: initialScrollDoneRef.current ? 'smooth' : 'auto' });
+      initialScrollDoneRef.current = true;
+    }
+  }, [visibleMessages.length, activeConversationId]);
+
+  const handleSelectConversation = (id: string) => {
+    setActiveConversationId(id);
+    setMobileRosterOpen(false);
+  };
+
   const handleSend = async () => {
     const trimmed = draft.trim();
     if (!trimmed || sending) return;
 
     const currentDraft = draft;
     setDraft('');
-    const result = await sendMessage(trimmed);
+    const targetRecipient = activeConversationId === 'group' ? null : activeConversationId;
+    const result = await sendMessage(trimmed, targetRecipient);
     if (result.error) {
       setDraft(currentDraft);
       toast({
@@ -179,14 +235,22 @@ export function BqtChatPage() {
     }
   };
 
+  const peerIsOnline = activePeer
+    ? onlineUserIds.has(activePeer.id) || activePeer.id === profile?.id
+    : false;
+  const peerStatusText = activePeer
+    ? formatPresenceStatus(peerIsOnline, activePeer.last_seen_at, now)
+    : '';
+  const groupUnread = unreadByRoom['group'] ?? 0;
+
   return (
     <div className="flex h-[calc(100vh-8.5rem)] min-h-[480px] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm">
-      {/* Desktop Left Sidebar — BQT Member Presence */}
+      {/* Desktop Left Sidebar — Group + Direct Messages */}
       <aside className="hidden w-72 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] md:flex lg:w-80">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-[var(--brand-amber)]" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Thành viên BQT</h2>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Hội thoại BQT</h2>
           </div>
           <Badge variant="success">
             {onlineCount}/{sortedStaff.length} online
@@ -194,8 +258,43 @@ export function BqtChatPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          {/* Group Chat Room */}
+          <button
+            type="button"
+            onClick={() => handleSelectConversation('group')}
+            className={cn(
+              'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer',
+              activeConversationId === 'group'
+                ? 'bg-[var(--brand-amber)]/15 border border-[var(--brand-amber)]/35'
+                : 'border border-transparent hover:bg-[var(--bg-elevated)]/70'
+            )}
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-amber)]/20 text-[var(--brand-amber)]">
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                Nhóm chung BQT
+              </p>
+              <p className="truncate text-xs text-[var(--text-muted)]">
+                {onlineCount} thành viên đang hoạt động
+              </p>
+            </div>
+            {groupUnread > 0 && (
+              <span className="inline-flex min-w-5 h-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-amber)] px-1.5 text-[11px] font-bold text-slate-950">
+                {groupUnread > 99 ? '99+' : groupUnread}
+              </span>
+            )}
+          </button>
+
+          <div className="px-3 pt-3 pb-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Nhắn riêng từng người
+            </p>
+          </div>
+
           {sortedStaff.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-[var(--text-muted)]">
+            <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
               Chưa có thành viên BQT nào.
             </p>
           ) : (
@@ -208,7 +307,10 @@ export function BqtChatPage() {
                   member={member}
                   isOnline={isOnline}
                   isSelf={isSelf}
+                  isSelected={activeConversationId === member.id}
+                  unread={unreadByRoom[member.id] ?? 0}
                   now={now}
+                  onSelect={() => handleSelectConversation(member.id)}
                 />
               );
             })
@@ -221,16 +323,49 @@ export function BqtChatPage() {
         {/* Chat Header */}
         <header className="flex flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <div className="flex items-center justify-between px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--brand-amber)]/15 text-[var(--brand-amber)]">
-                <MessageSquare className="h-4 w-4" aria-hidden="true" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-amber)]/15 text-[var(--brand-amber)] font-semibold text-xs">
+                {activePeer ? (
+                  <>
+                    {getInitials(activePeer.display_name || activePeer.username)}
+                    <span
+                      className={cn(
+                        'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg-surface)]',
+                        peerIsOnline ? 'bg-[var(--status-paid)]' : 'bg-[var(--text-muted)]/50'
+                      )}
+                    />
+                  </>
+                ) : (
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                )}
               </div>
-              <div>
-                <h1 className="text-sm font-semibold text-[var(--text-primary)] sm:text-base">
-                  Chat nội bộ BQT
-                </h1>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {onlineCount} thành viên đang hoạt động
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="truncate text-sm font-semibold text-[var(--text-primary)] sm:text-base">
+                    {activePeer
+                      ? `${activePeer.display_name || activePeer.username}${
+                          activePeer.id === profile?.id ? ' (Ghi chú cá nhân)' : ''
+                        }`
+                      : 'Nhóm chung BQT'}
+                  </h1>
+                  {activePeer && (
+                    <Badge
+                      variant={getRoleBadgeVariant(activePeer.role)}
+                      className="px-1.5 py-0 text-[10px]"
+                    >
+                      {getRoleLabel(activePeer.role)}
+                    </Badge>
+                  )}
+                </div>
+                <p
+                  className={cn(
+                    'truncate text-xs',
+                    activePeer && peerIsOnline
+                      ? 'font-medium text-[var(--status-paid)]'
+                      : 'text-[var(--text-muted)]'
+                  )}
+                >
+                  {activePeer ? peerStatusText : `${onlineCount} thành viên đang hoạt động`}
                 </p>
               </div>
             </div>
@@ -239,12 +374,12 @@ export function BqtChatPage() {
               type="button"
               variant="secondary"
               size="sm"
-              className="md:hidden"
+              className="md:hidden shrink-0"
               onClick={() => setMobileRosterOpen((prev) => !prev)}
               aria-expanded={mobileRosterOpen}
             >
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>BQT ({onlineCount})</span>
+              <span>Hội thoại ({onlineCount})</span>
               {mobileRosterOpen ? (
                 <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
@@ -253,10 +388,23 @@ export function BqtChatPage() {
             </Button>
           </div>
 
-          {/* Mobile Horizontal Presence Strip / Collapsible List */}
+          {/* Mobile Horizontal Strip / Collapsible Conversation Switcher */}
           <div className="border-t border-[var(--border-subtle)] px-3 py-2 md:hidden">
             {mobileRosterOpen ? (
-              <div className="max-h-56 space-y-1 overflow-y-auto">
+              <div className="max-h-60 space-y-1 overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => handleSelectConversation('group')}
+                  className={cn(
+                    'w-full flex items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium',
+                    activeConversationId === 'group'
+                      ? 'bg-[var(--brand-amber)]/15 text-[var(--brand-amber)]'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                  )}
+                >
+                  <span>Nhóm chung BQT</span>
+                  {groupUnread > 0 && <Badge variant="warning">{groupUnread}</Badge>}
+                </button>
                 {sortedStaff.map((member) => {
                   const isSelf = member.id === profile?.id;
                   const isOnline = onlineUserIds.has(member.id) || isSelf;
@@ -266,20 +414,49 @@ export function BqtChatPage() {
                       member={member}
                       isOnline={isOnline}
                       isSelf={isSelf}
+                      isSelected={activeConversationId === member.id}
+                      unread={unreadByRoom[member.id] ?? 0}
                       now={now}
+                      onSelect={() => handleSelectConversation(member.id)}
                     />
                   );
                 })}
               </div>
             ) : (
               <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectConversation('group')}
+                  className={cn(
+                    'flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer',
+                    activeConversationId === 'group'
+                      ? 'border-[var(--brand-amber)] bg-[var(--brand-amber)]/15 text-[var(--brand-amber)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  )}
+                >
+                  <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                  <span>Nhóm chung</span>
+                  {groupUnread > 0 && (
+                    <span className="rounded-full bg-[var(--brand-amber)] px-1 text-[10px] font-bold text-slate-950">
+                      {groupUnread}
+                    </span>
+                  )}
+                </button>
                 {sortedStaff.map((member) => {
                   const isSelf = member.id === profile?.id;
                   const isOnline = onlineUserIds.has(member.id) || isSelf;
+                  const unread = unreadByRoom[member.id] ?? 0;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={member.id}
-                      className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs"
+                      onClick={() => handleSelectConversation(member.id)}
+                      className={cn(
+                        'flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs cursor-pointer',
+                        activeConversationId === member.id
+                          ? 'border-[var(--brand-amber)] bg-[var(--brand-amber)]/15'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
+                      )}
                       title={formatPresenceStatus(isOnline, member.last_seen_at, now)}
                     >
                       <span
@@ -291,7 +468,12 @@ export function BqtChatPage() {
                       <span className="max-w-[110px] truncate font-medium text-[var(--text-primary)]">
                         {member.display_name || member.username}
                       </span>
-                    </div>
+                      {unread > 0 && (
+                        <span className="rounded-full bg-[var(--brand-amber)] px-1 text-[10px] font-bold text-slate-950">
+                          {unread}
+                        </span>
+                      )}
+                    </button>
                   );
                 })}
               </div>
@@ -301,22 +483,24 @@ export function BqtChatPage() {
 
         {/* Messages Feed */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-          {loading && messages.length === 0 ? (
+          {loading && visibleMessages.length === 0 ? (
             <div className="flex h-full items-center justify-center text-sm text-[var(--text-muted)]">
               Đang tải tin nhắn...
             </div>
-          ) : messages.length === 0 ? (
+          ) : visibleMessages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
               <MessageSquare className="h-8 w-8 text-[var(--text-muted)]/60" aria-hidden="true" />
               <p className="text-sm font-medium text-[var(--text-primary)]">
                 Chưa có tin nhắn nào
               </p>
               <p className="text-xs text-[var(--text-muted)]">
-                Hãy gửi tin nhắn đầu tiên để trao đổi cùng BQT CLAN ACE SUN.
+                {activePeer
+                  ? `Bắt đầu cuộc trò chuyện riêng với ${activePeer.display_name || activePeer.username}.`
+                  : 'Hãy gửi tin nhắn đầu tiên để trao đổi cùng BQT CLAN ACE SUN.'}
               </p>
             </div>
           ) : (
-            messages.map((msg) => {
+            visibleMessages.map((msg) => {
               const isOwn = msg.sender_id === profile?.id;
               const formattedTime = formatChatTimestamp(msg.created_at, now);
 
@@ -335,17 +519,19 @@ export function BqtChatPage() {
 
               return (
                 <div key={msg.id} className="flex flex-col items-start">
-                  <div className="mb-1 flex items-center gap-1.5 px-1">
-                    <span className="text-xs font-semibold text-[var(--text-primary)]">
-                      {msg.sender_name}
-                    </span>
-                    <Badge
-                      variant={getRoleBadgeVariant(msg.sender_role)}
-                      className="px-1.5 py-0 text-[10px]"
-                    >
-                      {getRoleLabel(msg.sender_role)}
-                    </Badge>
-                  </div>
+                  {!activePeer && (
+                    <div className="mb-1 flex items-center gap-1.5 px-1">
+                      <span className="text-xs font-semibold text-[var(--text-primary)]">
+                        {msg.sender_name}
+                      </span>
+                      <Badge
+                        variant={getRoleBadgeVariant(msg.sender_role)}
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {getRoleLabel(msg.sender_role)}
+                      </Badge>
+                    </div>
+                  )}
                   <div className="max-w-[80%] rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] shadow-sm sm:max-w-[70%]">
                     <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                   </div>
@@ -368,7 +554,11 @@ export function BqtChatPage() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Nhập tin nhắn cho BQT... (Enter để gửi)"
+            placeholder={
+              activePeer
+                ? `Nhắn riêng cho ${activePeer.display_name || activePeer.username}... (Enter để gửi)`
+                : 'Nhập tin nhắn cho nhóm BQT... (Enter để gửi)'
+            }
             aria-label="Nội dung tin nhắn"
             rows={1}
             disabled={sending}
