@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
+  Copy,
+  KeyRound,
   Loader2,
   Lock,
   RefreshCw,
@@ -131,10 +133,18 @@ export function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savingUserIds, setSavingUserIds] = useState<Record<string, boolean>>({});
-  const [provisioningMember, setProvisioningMember] = useState<AdminMemberBrief | null>(null);
+  const [showProvisionForm, setShowProvisionForm] = useState(false);
+  const [provisionDisplayName, setProvisionDisplayName] = useState('');
   const [provisionUsername, setProvisionUsername] = useState('');
   const [provisionPassword, setProvisionPassword] = useState('acesun123');
+  const [provisionRole, setProvisionRole] = useState<'qtv' | 'co_leader'>('qtv');
+  const [provisionBranch, setProvisionBranch] = useState<StaffBranchScope>('nhanh_1');
   const [provisioningLoading, setProvisioningLoading] = useState(false);
+  const [lastProvisionedCreds, setLastProvisionedCreds] = useState<{
+    displayName: string;
+    username: string;
+    password: string;
+  } | null>(null);
 
   const [monthlyFundInput, setMonthlyFundInput] = useState('50000');
   const [openingBalanceInput, setOpeningBalanceInput] = useState('0');
@@ -272,16 +282,36 @@ export function AdminSettingsPage() {
     return visibleBaseProfiles.filter((item) => item.status === statusFilter);
   }, [visibleBaseProfiles, statusFilter]);
 
-  const handleOpenProvision = (member: AdminMemberBrief) => {
-    setProvisioningMember(member);
-    setProvisionUsername(suggestUsernameFromIngame(member.ingame_name));
+  const handleOpenProvision = (member?: AdminMemberBrief) => {
+    setLastProvisionedCreds(null);
+    setShowProvisionForm(true);
+    if (member) {
+      setProvisionDisplayName(member.ingame_name);
+      setProvisionUsername(suggestUsernameFromIngame(member.ingame_name));
+      setProvisionRole(member.clan_role === 'Co-Leader' ? 'co_leader' : 'qtv');
+      setProvisionBranch(member.branch ?? 'nhanh_1');
+    } else {
+      setProvisionDisplayName('');
+      setProvisionUsername('');
+      setProvisionRole('qtv');
+      setProvisionBranch('nhanh_1');
+    }
     setProvisionPassword('acesun123');
   };
 
   const handleProvisionSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!provisioningMember || !leaderAllowed) return;
+    if (!leaderAllowed) return;
+    const cleanDisplayName = provisionDisplayName.trim();
     const cleanUsername = provisionUsername.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (!cleanDisplayName) {
+      toast({
+        variant: 'error',
+        title: 'Thiếu tên hiển thị',
+        description: 'Vui lòng nhập tên ingame / hiển thị của QTV.',
+      });
+      return;
+    }
     if (cleanUsername.length < 3) {
       toast({
         variant: 'error',
@@ -309,7 +339,7 @@ export function AdminSettingsPage() {
         options: {
           data: {
             username: cleanUsername,
-            display_name: provisioningMember.ingame_name,
+            display_name: cleanDisplayName,
           },
         },
       });
@@ -320,26 +350,28 @@ export function AdminSettingsPage() {
 
       const newUserId = data.user?.id;
       if (newUserId) {
-        const targetRole: UserRole =
-          provisioningMember.clan_role === 'Co-Leader' ? 'co_leader' : 'qtv';
-        const targetBranch: StaffBranchScope = provisioningMember.branch ?? 'nhanh_1';
         await supabase
           .from('profiles')
           .update({
             status: 'active',
-            role: targetRole,
-            branch: targetBranch,
-            display_name: provisioningMember.ingame_name,
+            role: provisionRole,
+            branch: provisionBranch,
+            display_name: cleanDisplayName,
           })
           .eq('id', newUserId);
       }
 
+      setLastProvisionedCreds({
+        displayName: cleanDisplayName,
+        username: cleanUsername,
+        password: provisionPassword,
+      });
+      setShowProvisionForm(false);
       toast({
         variant: 'success',
         title: 'Đã cấp tài khoản BQT',
-        description: `${provisioningMember.ingame_name} (@${cleanUsername}) đã sẵn sàng để phân quyền.`,
+        description: `${cleanDisplayName} (@${cleanUsername}) đã sẵn sàng đăng nhập và phân quyền.`,
       });
-      setProvisioningMember(null);
       await loadAdminData();
     } catch (err) {
       toast({
@@ -349,6 +381,30 @@ export function AdminSettingsPage() {
       });
     } finally {
       setProvisioningLoading(false);
+    }
+  };
+
+  const handleCopyProvisionedCreds = async () => {
+    if (!lastProvisionedCreds) return;
+    const text = [
+      `Thông tin đăng nhập BQT CLAN ACE SUN (${lastProvisionedCreds.displayName}):`,
+      `- Link web: https://chongchi-hub.github.io/clan_ace_sun_v3/`,
+      `- Tên đăng nhập: ${lastProvisionedCreds.username}`,
+      `- Mật khẩu: ${lastProvisionedCreds.password}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({
+        variant: 'success',
+        title: 'Đã copy thông tin đăng nhập',
+        description: 'Bạn có thể dán gửi trực tiếp cho QTV.',
+      });
+    } catch {
+      toast({
+        variant: 'error',
+        title: 'Không thể copy tự động',
+        description: 'Vui lòng bôi đen và copy thủ công.',
+      });
     }
   };
 
@@ -591,7 +647,17 @@ export function AdminSettingsPage() {
               </CardDescription>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái tài khoản">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={() => handleOpenProvision()}
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                Cấp tài khoản QTV
+              </Button>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái tài khoản">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
@@ -612,11 +678,40 @@ export function AdminSettingsPage() {
                   </Button>
                 );
               })}
+              </div>
             </div>
           </div>
         </CardHeader>
 
         <CardContent className="flex flex-col gap-4">
+          {lastProvisionedCreds && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-paid)]/40 bg-[var(--status-paid-bg)] px-4 py-3 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-[var(--status-paid)]">
+                  Đã tạo tài khoản cho {lastProvisionedCreds.displayName}
+                </p>
+                <p className="font-mono text-[var(--text-primary)]">
+                  Tài khoản: <strong>{lastProvisionedCreds.username}</strong> • Mật khẩu:{' '}
+                  <strong>{lastProvisionedCreds.password}</strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" size="sm" variant="primary" onClick={() => void handleCopyProvisionedCreds()}>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  Copy gửi QTV
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setLastProvisionedCreds(null)}
+                >
+                  Đóng
+                </Button>
+              </div>
+            </div>
+          )}
+
           {unprovisionedBqtMembers.length > 0 && (
             <div className="rounded-xl border border-[var(--brand-amber)]/35 bg-[var(--brand-amber)]/10 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -651,44 +746,87 @@ export function AdminSettingsPage() {
                   </div>
                 ))}
               </div>
-
-              {provisioningMember && (
-                <form
-                  onSubmit={(e) => void handleProvisionSubmit(e)}
-                  className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:grid-cols-3 sm:items-end"
-                >
-                  <Input
-                    label={`Tên đăng nhập (${provisioningMember.ingame_name})`}
-                    value={provisionUsername}
-                    onChange={(e) => setProvisionUsername(e.target.value)}
-                    placeholder="vd: apple"
-                    disabled={provisioningLoading}
-                  />
-                  <Input
-                    label="Mật khẩu ban đầu"
-                    type="text"
-                    value={provisionPassword}
-                    onChange={(e) => setProvisionPassword(e.target.value)}
-                    placeholder="Ít nhất 6 ký tự"
-                    disabled={provisioningLoading}
-                  />
-                  <div className="flex items-center gap-2">
-                    <Button type="submit" size="sm" loading={provisioningLoading}>
-                      Tạo &amp; Thêm vào BQT
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setProvisioningMember(null)}
-                      disabled={provisioningLoading}
-                    >
-                      Huỷ
-                    </Button>
-                  </div>
-                </form>
-              )}
             </div>
+          )}
+
+          {showProvisionForm && (
+            <form
+              onSubmit={(e) => void handleProvisionSubmit(e)}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  Cấp tài khoản đăng nhập mới cho QTV / Co-Leader
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowProvisionForm(false)}
+                  disabled={provisioningLoading}
+                >
+                  Đóng
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <Input
+                  label="Tên hiển thị"
+                  value={provisionDisplayName}
+                  onChange={(e) => setProvisionDisplayName(e.target.value)}
+                  placeholder="vd: 『ACE』APPLE"
+                  disabled={provisioningLoading}
+                />
+                <Input
+                  label="Tên đăng nhập"
+                  value={provisionUsername}
+                  onChange={(e) => setProvisionUsername(e.target.value)}
+                  placeholder="vd: apple"
+                  disabled={provisioningLoading}
+                />
+                <Input
+                  label="Mật khẩu"
+                  type="text"
+                  value={provisionPassword}
+                  onChange={(e) => setProvisionPassword(e.target.value)}
+                  placeholder="Ít nhất 6 ký tự"
+                  disabled={provisioningLoading}
+                />
+                <Select
+                  label="Vai trò"
+                  value={provisionRole}
+                  onChange={(e) => setProvisionRole(e.target.value as 'qtv' | 'co_leader')}
+                  disabled={provisioningLoading}
+                >
+                  <option value="qtv">QTV</option>
+                  <option value="co_leader">Co-Leader</option>
+                </Select>
+                <Select
+                  label="Nhánh quản lý"
+                  value={provisionBranch}
+                  onChange={(e) => setProvisionBranch(e.target.value as StaffBranchScope)}
+                  disabled={provisioningLoading}
+                >
+                  <option value="nhanh_1">Nhánh 1</option>
+                  <option value="nhanh_2">Nhánh 2</option>
+                  <option value="all">Cả 2 nhánh</option>
+                </Select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setShowProvisionForm(false)}
+                  disabled={provisioningLoading}
+                >
+                  Huỷ
+                </Button>
+                <Button type="submit" size="sm" loading={provisioningLoading}>
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Tạo tài khoản &amp; Kích hoạt
+                </Button>
+              </div>
+            </form>
           )}
 
           {loading ? (
