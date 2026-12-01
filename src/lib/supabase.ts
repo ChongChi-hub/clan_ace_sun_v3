@@ -20,3 +20,21 @@ export const supabase: SupabaseClient = createClient(
     },
   }
 );
+
+/**
+ * Creates a non-persisted Supabase client for provisioning new BQT login accounts
+ * without overwriting the current Leader session.
+ */
+export function createEphemeralAuthClient(): SupabaseClient {
+  return createClient(
+    isSupabaseConfigured ? supabaseUrl : 'https://placeholder.supabase.co',
+    isSupabaseConfigured ? supabaseAnonKey : 'placeholder-anon-key',
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    }
+  );
+}

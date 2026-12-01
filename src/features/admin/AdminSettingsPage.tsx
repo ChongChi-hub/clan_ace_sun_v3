@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserCheck,
+  UserPlus,
   UserX,
 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '../../components/ui/Badge';
@@ -20,8 +21,10 @@ import { Switch } from '../../components/ui/Switch';
 import { useToast } from '../../components/ui/Toast';
 import { formatVnd } from '../../lib/format';
 import { fetchAllPages } from '../../lib/pagination';
-import { supabase } from '../../lib/supabase';
+import { createEphemeralAuthClient, supabase } from '../../lib/supabase';
 import type {
+  ClanBranch,
+  ClanRole,
   ClanSettings,
   PermissionKey,
   Profile,
@@ -33,6 +36,30 @@ import { useAuth } from '../auth/AuthContext';
 import { isLeader, STAFF_BRANCH_LABELS } from '../auth/permissions';
 
 type StatusFilter = 'all' | UserStatus;
+
+interface AdminMemberBrief {
+  id: string;
+  ingame_name: string;
+  clan_role: ClanRole;
+  branch?: ClanBranch;
+  is_active: boolean;
+}
+
+function normalizeClanName(value: string): string {
+  return value.replace(/\s+/g, '').toLowerCase();
+}
+
+function suggestUsernameFromIngame(ingameName: string): string {
+  const stripped = ingameName
+    .replace(/『ACE』|\[ACE\]|\(ACE\)/gi, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '');
+  return stripped || 'qtv_acesun';
+}
 
 const PERMISSION_ITEMS: Array<{ key: PermissionKey; label: string; description: string }> = [
   { key: 'can_manage_members', label: 'Quản lý Thành viên', description: 'Thêm, sửa, báo rời clan' },
@@ -99,10 +126,15 @@ export function AdminSettingsPage() {
   const leaderAllowed = isLeader(profile);
 
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [clanMembers, setClanMembers] = useState<AdminMemberBrief[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savingUserIds, setSavingUserIds] = useState<Record<string, boolean>>({});
+  const [provisioningMember, setProvisioningMember] = useState<AdminMemberBrief | null>(null);
+  const [provisionUsername, setProvisionUsername] = useState('');
+  const [provisionPassword, setProvisionPassword] = useState('acesun123');
+  const [provisioningLoading, setProvisioningLoading] = useState(false);
 
   const [monthlyFundInput, setMonthlyFundInput] = useState('50000');
   const [openingBalanceInput, setOpeningBalanceInput] = useState('0');
@@ -123,7 +155,20 @@ export function AdminSettingsPage() {
     setLoadError(null);
 
     try {
-      const [fetchedProfiles, settingsRes] = await Promise.all([
+      const fetchMembersSafe = async (): Promise<AdminMemberBrief[]> => {
+        try {
+          const res = await supabase
+            .from('members')
+            .select('id, ingame_name, clan_role, branch, is_active')
+            .order('sort_order', { ascending: true });
+          if (res?.error || !Array.isArray(res?.data)) return [];
+          return res.data as AdminMemberBrief[];
+        } catch {
+          return [];
+        }
+      };
+
+      const [fetchedProfiles, settingsRes, fetchedMembers] = await Promise.all([
         fetchAllPages<Profile>(
           (from, to) =>
             supabase
@@ -135,6 +180,7 @@ export function AdminSettingsPage() {
           'Không thể tải danh sách tài khoản BQT.'
         ),
         supabase.from('clan_settings').select('*').eq('id', 1).maybeSingle(),
+        fetchMembersSafe(),
       ]);
 
       if (!mountedRef.current || seq !== requestSeqRef.current) {
@@ -146,6 +192,7 @@ export function AdminSettingsPage() {
       }
 
       setProfiles(sortProfiles(fetchedProfiles));
+      setClanMembers(fetchedMembers);
       const settings = settingsRes.data as ClanSettings | null;
       if (settings) {
         setMonthlyFundInput(String(settings.monthly_fund_amount));
@@ -169,25 +216,141 @@ export function AdminSettingsPage() {
     };
   }, [loadAdminData]);
 
+  const memberByNormalizedName = useMemo(() => {
+    const map = new Map<string, AdminMemberBrief>();
+    for (const m of clanMembers) {
+      map.set(normalizeClanName(m.ingame_name), m);
+    }
+    return map;
+  }, [clanMembers]);
+
+  // Exclude non-leader accounts whose clan_role in Members is "Thành viên" / "Thành viên chính thức" or inactive
+  const visibleBaseProfiles = useMemo(() => {
+    if (clanMembers.length === 0) return profiles;
+    return profiles.filter((p) => {
+      if (p.role === 'leader' || p.id === profile?.id) return true;
+      const matched = memberByNormalizedName.get(normalizeClanName(p.display_name));
+      if (!matched) return true;
+      if (!matched.is_active) return false;
+      return (
+        matched.clan_role === 'Leader' ||
+        matched.clan_role === 'Co-Leader' ||
+        matched.clan_role === 'QTV'
+      );
+    });
+  }, [profiles, clanMembers.length, memberByNormalizedName, profile?.id]);
+
+  // Active QTV / Co-Leader members who do NOT yet have a BQT login profile
+  const unprovisionedBqtMembers = useMemo(() => {
+    if (clanMembers.length === 0) return [];
+    const profileNames = new Set(profiles.map((p) => normalizeClanName(p.display_name)));
+    return clanMembers.filter(
+      (m) =>
+        m.is_active &&
+        (m.clan_role === 'QTV' || m.clan_role === 'Co-Leader') &&
+        !profileNames.has(normalizeClanName(m.ingame_name))
+    );
+  }, [clanMembers, profiles]);
+
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = {
-      all: profiles.length,
+      all: visibleBaseProfiles.length,
       pending: 0,
       active: 0,
       disabled: 0,
     };
-    for (const item of profiles) {
+    for (const item of visibleBaseProfiles) {
       counts[item.status] += 1;
     }
     return counts;
-  }, [profiles]);
+  }, [visibleBaseProfiles]);
 
   const filteredProfiles = useMemo(() => {
     if (statusFilter === 'all') {
-      return profiles;
+      return visibleBaseProfiles;
     }
-    return profiles.filter((item) => item.status === statusFilter);
-  }, [profiles, statusFilter]);
+    return visibleBaseProfiles.filter((item) => item.status === statusFilter);
+  }, [visibleBaseProfiles, statusFilter]);
+
+  const handleOpenProvision = (member: AdminMemberBrief) => {
+    setProvisioningMember(member);
+    setProvisionUsername(suggestUsernameFromIngame(member.ingame_name));
+    setProvisionPassword('acesun123');
+  };
+
+  const handleProvisionSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!provisioningMember || !leaderAllowed) return;
+    const cleanUsername = provisionUsername.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (cleanUsername.length < 3) {
+      toast({
+        variant: 'error',
+        title: 'Tên đăng nhập không hợp lệ',
+        description: 'Tên đăng nhập cần ít nhất 3 ký tự (a-z, 0-9, _).',
+      });
+      return;
+    }
+    if (provisionPassword.length < 6) {
+      toast({
+        variant: 'error',
+        title: 'Mật khẩu quá ngắn',
+        description: 'Mật khẩu cần ít nhất 6 ký tự.',
+      });
+      return;
+    }
+
+    setProvisioningLoading(true);
+    try {
+      const ephemeral = createEphemeralAuthClient();
+      const email = `${cleanUsername}@acesun.clan`;
+      const { data, error } = await ephemeral.auth.signUp({
+        email,
+        password: provisionPassword,
+        options: {
+          data: {
+            username: cleanUsername,
+            display_name: provisioningMember.ingame_name,
+          },
+        },
+      });
+
+      if (error) {
+        throw new Error(error.message || 'Không thể tạo tài khoản BQT.');
+      }
+
+      const newUserId = data.user?.id;
+      if (newUserId) {
+        const targetRole: UserRole =
+          provisioningMember.clan_role === 'Co-Leader' ? 'co_leader' : 'qtv';
+        const targetBranch: StaffBranchScope = provisioningMember.branch ?? 'nhanh_1';
+        await supabase
+          .from('profiles')
+          .update({
+            status: 'active',
+            role: targetRole,
+            branch: targetBranch,
+            display_name: provisioningMember.ingame_name,
+          })
+          .eq('id', newUserId);
+      }
+
+      toast({
+        variant: 'success',
+        title: 'Đã cấp tài khoản BQT',
+        description: `${provisioningMember.ingame_name} (@${cleanUsername}) đã sẵn sàng để phân quyền.`,
+      });
+      setProvisioningMember(null);
+      await loadAdminData();
+    } catch (err) {
+      toast({
+        variant: 'error',
+        title: 'Không thể cấp tài khoản',
+        description: err instanceof Error ? err.message : 'Vui lòng thử lại sau.',
+      });
+    } finally {
+      setProvisioningLoading(false);
+    }
+  };
 
   const updateProfileField = async (target: Profile, patch: Partial<Profile>, successMessage: string) => {
     if (!leaderAllowed) return;
@@ -454,6 +617,80 @@ export function AdminSettingsPage() {
         </CardHeader>
 
         <CardContent className="flex flex-col gap-4">
+          {unprovisionedBqtMembers.length > 0 && (
+            <div className="rounded-xl border border-[var(--brand-amber)]/35 bg-[var(--brand-amber)]/10 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">
+                    QTV / Co-Leader chưa có tài khoản phân quyền ({unprovisionedBqtMembers.length})
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Các thành viên này đã được đặt chức vụ QTV / Co-Leader trong mục Thành viên nhưng chưa có tài khoản đăng nhập BQT.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {unprovisionedBqtMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
+                  >
+                    <span className="font-medium text-[var(--text-primary)]">{member.ingame_name}</span>
+                    <Badge variant="cobalt">{member.clan_role}</Badge>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      onClick={() => handleOpenProvision(member)}
+                      className="h-7 px-2 text-xs"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Cấp tài khoản
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              {provisioningMember && (
+                <form
+                  onSubmit={(e) => void handleProvisionSubmit(e)}
+                  className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:grid-cols-3 sm:items-end"
+                >
+                  <Input
+                    label={`Tên đăng nhập (${provisioningMember.ingame_name})`}
+                    value={provisionUsername}
+                    onChange={(e) => setProvisionUsername(e.target.value)}
+                    placeholder="vd: apple"
+                    disabled={provisioningLoading}
+                  />
+                  <Input
+                    label="Mật khẩu ban đầu"
+                    type="text"
+                    value={provisionPassword}
+                    onChange={(e) => setProvisionPassword(e.target.value)}
+                    placeholder="Ít nhất 6 ký tự"
+                    disabled={provisioningLoading}
+                  />
+                  <div className="flex items-center gap-2">
+                    <Button type="submit" size="sm" loading={provisioningLoading}>
+                      Tạo &amp; Thêm vào BQT
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setProvisioningMember(null)}
+                      disabled={provisioningLoading}
+                    >
+                      Huỷ
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-[var(--text-muted)]">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
