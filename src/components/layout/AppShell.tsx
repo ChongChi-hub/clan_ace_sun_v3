@@ -125,7 +125,11 @@ function SidebarNav({
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate flex-1">{item.label}</span>
             {showUnread && (
-              <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-[var(--brand-amber)] px-1.5 text-[11px] font-bold text-slate-950">
+              <span
+                data-testid="sidebar-chat-unread"
+                aria-label={`${unreadCount} tin nhắn chưa đọc`}
+                className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white shadow-xs"
+              >
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
@@ -197,9 +201,15 @@ function BrandMark() {
 /** Responsive dashboard shell providing year selector, dark/light theme toggle, and BQT sidebar. */
 export function AppShell({ children }: { children?: ReactNode }) {
   const { profile, signOut } = useAuth();
+  const { unreadCount } = useChat();
   const [selectedYear, setSelectedYear] = useState<number>(getInitialYear);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const baseTitle = 'CLAN ACE SUN — Quản Lý Quỹ & Thành Viên';
+    document.title = unreadCount > 0 ? `(${unreadCount > 99 ? '99+' : unreadCount}) ${baseTitle}` : baseTitle;
+  }, [unreadCount]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -281,9 +291,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
                 type="button"
                 aria-label="Mở menu điều hướng"
                 onClick={() => setMobileMenuOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] lg:hidden cursor-pointer"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] lg:hidden cursor-pointer"
               >
                 <Menu className="h-4 w-4" aria-hidden="true" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-4 h-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </button>
               <span className="font-mono text-sm font-bold tracking-wider text-[var(--brand-amber)] lg:hidden truncate">
                 CLAN ACE SUN
