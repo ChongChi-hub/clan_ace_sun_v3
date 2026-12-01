@@ -21,7 +21,8 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { formatVnd } from '../../lib/format';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
-import type { PublicClanReport } from '../../types/database';
+import type { ClanBranch, PublicClanReport } from '../../types/database';
+import { CLAN_BRANCH_LABELS } from '../auth/permissions';
 
 const YEARS = [2026, 2027, 2028, 2029, 2030] as const;
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
@@ -66,6 +67,7 @@ export function PublicPortalPage() {
   const [selectedYear, setSelectedYear] = useState<number>(getDefaultYear);
   const [selectedMonth, setSelectedMonth] = useState<number>(() => new Date().getMonth() + 1);
   const [searchQuery, setSearchQuery] = useState('');
+  const [branchFilter, setBranchFilter] = useState<'all' | ClanBranch>('all');
   const [report, setReport] = useState<PublicClanReport | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const [error, setError] = useState<string | null>(
@@ -127,10 +129,10 @@ export function PublicPortalPage() {
     };
   }, [report]);
 
-  const memberNameMap = useMemo(() => {
-    const map = new Map<string, string>();
+  const memberById = useMemo(() => {
+    const map = new Map<string, PublicClanReport['members'][number]>();
     for (const member of report?.members ?? []) {
-      map.set(member.id, member.ingame_name);
+      map.set(member.id, member);
     }
     return map;
   }, [report]);
@@ -152,7 +154,13 @@ export function PublicPortalPage() {
   }, [report]);
 
   const filteredActiveMembers = useMemo(() => {
-    const activeMembers = (report?.members ?? []).filter((m) => m.is_active);
+    const activeMembers = (report?.members ?? []).filter((m) => {
+      if (!m.is_active) return false;
+      if (branchFilter !== 'all') {
+        return (m.branch ?? 'nhanh_1') === branchFilter;
+      }
+      return true;
+    });
     const normalizedQuery = searchQuery.trim().toLowerCase();
     if (!normalizedQuery) {
       return activeMembers;
@@ -160,18 +168,22 @@ export function PublicPortalPage() {
     return activeMembers.filter((m) =>
       m.ingame_name.toLowerCase().includes(normalizedQuery)
     );
-  }, [report, searchQuery]);
+  }, [report, searchQuery, branchFilter]);
 
   const ttvLeaderboard = useMemo(() => {
     return (report?.ttv_records ?? [])
       .filter((record) => Number(record.count) > 0)
-      .map((record) => ({
-        member_id: record.member_id,
-        ingame_name: memberNameMap.get(record.member_id) ?? 'Thành viên ẩn danh',
-        count: Number(record.count),
-      }))
+      .map((record) => {
+        const member = memberById.get(record.member_id);
+        return {
+          member_id: record.member_id,
+          ingame_name: member?.ingame_name ?? 'Thành viên ẩn danh',
+          branch: member?.branch,
+          count: Number(record.count),
+        };
+      })
       .sort((a, b) => b.count - a.count || a.ingame_name.localeCompare(b.ingame_name, 'vi'));
-  }, [report, memberNameMap]);
+  }, [report, memberById]);
 
   const sortedExpenses = useMemo(() => {
     return [...(report?.expenses ?? [])].sort((a, b) =>
@@ -321,18 +333,30 @@ export function PublicPortalPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-                  aria-hidden="true"
-                />
-                <Input
-                  aria-label="Tìm theo tên ingame"
-                  placeholder="Nhập tên ingame để tra cứu..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9"
-                />
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    aria-label="Tìm theo tên ingame"
+                    placeholder="Nhập tên ingame để tra cứu..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+                <Select
+                  aria-label="Lọc nhánh"
+                  value={branchFilter}
+                  onChange={(e) => setBranchFilter(e.target.value as 'all' | ClanBranch)}
+                  containerClassName="sm:w-40"
+                >
+                  <option value="all">Tất cả nhánh</option>
+                  <option value="nhanh_1">Nhánh 1</option>
+                  <option value="nhanh_2">Nhánh 2</option>
+                </Select>
               </div>
 
               {filteredActiveMembers.length === 0 ? (
@@ -341,7 +365,9 @@ export function PublicPortalPage() {
                     ? 'Đang tải danh sách thành viên...'
                     : searchQuery.trim()
                       ? `Không tìm thấy thành viên nào khớp với "${searchQuery.trim()}".`
-                      : 'Chưa có dữ liệu thành viên đang hoạt động.'}
+                      : branchFilter !== 'all'
+                        ? `Không có thành viên đang hoạt động trong ${CLAN_BRANCH_LABELS[branchFilter]}.`
+                        : 'Chưa có dữ liệu thành viên đang hoạt động.'}
                 </div>
               ) : (
                 <div className="max-h-96 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-lg border border-[var(--border-subtle)]">
@@ -356,9 +382,19 @@ export function PublicPortalPage() {
                         className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm hover:bg-[var(--bg-elevated)]/50"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-[var(--text-primary)]">
-                            {member.ingame_name}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate font-medium text-[var(--text-primary)]">
+                              {member.ingame_name}
+                            </p>
+                            {member.branch && (
+                              <Badge
+                                variant={member.branch === 'nhanh_2' ? 'cobalt' : 'neutral'}
+                                className="shrink-0 text-[10px] px-1.5 py-0"
+                              >
+                                {CLAN_BRANCH_LABELS[member.branch]}
+                              </Badge>
+                            )}
+                          </div>
                           <p className="text-xs text-[var(--text-muted)]">
                             {member.clan_role} • Đã đóng{' '}
                             <span className="font-mono-data font-semibold text-[var(--text-primary)]">
@@ -419,6 +455,14 @@ export function PublicPortalPage() {
                           <span className="truncate font-medium text-[var(--text-primary)]">
                             {item.ingame_name}
                           </span>
+                          {item.branch && (
+                            <Badge
+                              variant={item.branch === 'nhanh_2' ? 'cobalt' : 'neutral'}
+                              className="shrink-0 text-[10px] px-1.5 py-0"
+                            >
+                              {CLAN_BRANCH_LABELS[item.branch]}
+                            </Badge>
+                          )}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5 font-mono-data font-semibold text-[var(--brand-amber-strong)]">
                           {rank <= 3 && <Award className="h-4 w-4" aria-hidden="true" />}

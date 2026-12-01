@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatChatTimestamp, formatPresenceStatus } from '../features/chat/chat-utils';
 import { getMessageRoomKey } from '../features/chat/ChatContext';
+import { canAccessBranch, getEffectiveBranchScope } from '../features/auth/permissions';
 
 const mockRpc = vi.fn();
 
@@ -167,5 +168,38 @@ describe('Public Transparency Portal (/public)', () => {
     await waitFor(() => {
       expect(screen.getByText(/Chưa đóng/i)).toBeInTheDocument();
     });
+  });
+});
+
+describe('Multi-branch permissions', () => {
+  const baseProfile = {
+    id: 'p1',
+    username: 'staff',
+    display_name: 'Staff',
+    status: 'active' as const,
+    can_manage_members: true,
+    can_create_fund: true,
+    can_edit_delete_fund: true,
+    can_manage_expenses: false,
+    can_manage_ttv: true,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+  };
+
+  it('grants Leader full access across all branches and restricts QTV to their assigned branch', () => {
+    const leader = { ...baseProfile, role: 'leader' as const, branch: 'nhanh_1' as const };
+    expect(getEffectiveBranchScope(leader)).toBe('all');
+    expect(canAccessBranch(leader, 'nhanh_1')).toBe(true);
+    expect(canAccessBranch(leader, 'nhanh_2')).toBe(true);
+
+    const qtv2 = { ...baseProfile, role: 'qtv' as const, branch: 'nhanh_2' as const };
+    expect(getEffectiveBranchScope(qtv2)).toBe('nhanh_2');
+    expect(canAccessBranch(qtv2, 'nhanh_1')).toBe(false);
+    expect(canAccessBranch(qtv2, 'nhanh_2')).toBe(true);
+
+    const qtv1 = { ...baseProfile, role: 'qtv' as const, branch: 'nhanh_1' as const };
+    expect(getEffectiveBranchScope(qtv1)).toBe('nhanh_1');
+    expect(canAccessBranch(qtv1, 'nhanh_1')).toBe(true);
+    expect(canAccessBranch(qtv1, 'nhanh_2')).toBe(false);
   });
 });

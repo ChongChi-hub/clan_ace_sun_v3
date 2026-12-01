@@ -13,7 +13,7 @@ import { fetchAllPages } from '../../lib/pagination';
 import { supabase } from '../../lib/supabase';
 import type { Member, TtvMonthlySnapshot, TtvRecord } from '../../types/database';
 import { useAuth } from '../auth/AuthContext';
-import { hasPermission } from '../auth/permissions';
+import { canAccessBranch, hasPermission } from '../auth/permissions';
 import { getLocalCalendarUtcMidnight } from '../funds/useFundData';
 import { TtvMatrixTable, type TtvMatrixRow } from './TtvMatrixTable';
 import { TtvPodium, type TtvPodiumEntry } from './TtvPodium';
@@ -67,34 +67,66 @@ export function TtvPage() {
     setError(null);
 
     try {
+      let rpcMembers: Member[] | null = null;
+      let rpcRecords: TtvRecord[] | null = null;
+
+      const snapshotsPromise = supabase
+        .from('ttv_monthly_snapshots')
+        .select('*')
+        .eq('year', selectedYear)
+        .order('month', { ascending: false })
+        .order('rank', { ascending: true })
+        .then(
+          (res) => res,
+          () => ({ data: null, error: { message: 'missing_table' } })
+        );
+
+      if (typeof supabase.rpc === 'function') {
+        try {
+          const rpcRes = await supabase.rpc('get_shared_ttv_leaderboard', {
+            p_year: selectedYear,
+          });
+          const payload = rpcRes?.data as
+            | { members?: unknown; ttv_records?: unknown }
+            | null
+            | undefined;
+          if (
+            !rpcRes?.error &&
+            payload &&
+            Array.isArray(payload.members) &&
+            Array.isArray(payload.ttv_records)
+          ) {
+            rpcMembers = payload.members as Member[];
+            rpcRecords = payload.ttv_records as TtvRecord[];
+          }
+        } catch {
+          // Fall back to direct table queries when RPC is unavailable
+        }
+      }
+
       const [membersData, recordsData, snapshotsRes] = await Promise.all([
-        fetchAllPages<Member>((from, to) =>
-          supabase
-            .from('members')
-            .select('*')
-            .order('sort_order', { ascending: true })
-            .order('ingame_name', { ascending: true })
-            .order('id', { ascending: true })
-            .range(from, to)
-        ),
-        fetchAllPages<TtvRecord>((from, to) =>
-          supabase
-            .from('ttv_records')
-            .select('*')
-            .eq('year', selectedYear)
-            .order('id', { ascending: true })
-            .range(from, to)
-        ),
-        supabase
-          .from('ttv_monthly_snapshots')
-          .select('*')
-          .eq('year', selectedYear)
-          .order('month', { ascending: false })
-          .order('rank', { ascending: true })
-          .then(
-            (res) => res,
-            () => ({ data: null, error: { message: 'missing_table' } })
-          ),
+        rpcMembers !== null
+          ? Promise.resolve(rpcMembers)
+          : fetchAllPages<Member>((from, to) =>
+              supabase
+                .from('members')
+                .select('*')
+                .order('sort_order', { ascending: true })
+                .order('ingame_name', { ascending: true })
+                .order('id', { ascending: true })
+                .range(from, to)
+            ),
+        rpcRecords !== null
+          ? Promise.resolve(rpcRecords)
+          : fetchAllPages<TtvRecord>((from, to) =>
+              supabase
+                .from('ttv_records')
+                .select('*')
+                .eq('year', selectedYear)
+                .order('id', { ascending: true })
+                .range(from, to)
+            ),
+        snapshotsPromise,
       ]);
 
       if (!mountedRef.current || seq !== requestSeqRef.current) {
@@ -195,7 +227,7 @@ export function TtvPage() {
     : allRows;
 
   const persistCellScore = async (member: Member, month: number, nextCount: number) => {
-    if (!canManageTtv) return;
+    if (!canManageTtv || !canAccessBranch(profile, member.branch)) return;
     const safeCount = Math.max(0, Math.round(nextCount));
     const cellKey = `${member.id}:${month}`;
     const existing = recordByMemberMonth.get(member.id)?.get(month) ?? null;
@@ -526,6 +558,7 @@ export function TtvPage() {
               refDate={refDate}
               activeMonth={activeMonth}
               canManageTtv={canManageTtv}
+              canEditMember={(member) => canAccessBranch(profile, member.branch)}
               savingCellKeys={savingCellKeys}
               isFiltered={Boolean(normalizedQuery)}
               onAdjustScore={handleAdjustScore}

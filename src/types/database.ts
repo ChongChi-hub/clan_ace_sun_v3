@@ -1,5 +1,7 @@
 export type UserRole = 'leader' | 'co_leader' | 'qtv';
 export type UserStatus = 'pending' | 'active' | 'disabled';
+export type ClanBranch = 'nhanh_1' | 'nhanh_2';
+export type StaffBranchScope = 'all' | ClanBranch;
 
 export type ClanRole =
   | 'Leader'
@@ -36,6 +38,7 @@ export interface Profile {
   display_name: string;
   role: UserRole;
   status: UserStatus;
+  branch?: StaffBranchScope;
   can_manage_members: boolean;
   can_create_fund: boolean;
   can_edit_delete_fund: boolean;
@@ -53,6 +56,7 @@ export interface Member {
   facebook_name: string | null;
   facebook_url: string | null;
   clan_role: ClanRole;
+  branch?: ClanBranch;
   recruited_by_member_id: string | null;
   joined_at: string;
   is_active: boolean;
@@ -202,7 +206,10 @@ export interface PublicClanReport {
     opening_balance: number;
   } | null;
   members: Array<
-    Pick<Member, 'id' | 'ingame_name' | 'clan_role' | 'is_active' | 'joined_at' | 'status_tags'>
+    Pick<
+      Member,
+      'id' | 'ingame_name' | 'clan_role' | 'branch' | 'is_active' | 'joined_at' | 'status_tags'
+    >
   >;
   fund_entries: Array<Pick<FundEntry, 'member_id' | 'entry_type' | 'month' | 'amount'>>;
   expenses: Array<Pick<Expense, 'id' | 'month' | 'title' | 'category' | 'amount' | 'spent_at'>>;

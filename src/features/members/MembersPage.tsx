@@ -24,6 +24,7 @@ import {
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { useToast } from '../../components/ui/Toast';
+import { useAppShell } from '../../components/layout/AppShell';
 import { compareMembersByRoleAndOrder, isMemberInActiveRoster } from '../../lib/clan-rules';
 import { cn } from '../../lib/cn';
 import { safeExternalUrl } from '../../lib/format';
@@ -31,7 +32,7 @@ import { fetchAllPages } from '../../lib/pagination';
 import { supabase } from '../../lib/supabase';
 import type { ClanRole, ClanSettings, FundEntry, Member, TtvRecord } from '../../types/database';
 import { useAuth } from '../auth/AuthContext';
-import { hasPermission } from '../auth/permissions';
+import { CLAN_BRANCH_LABELS, hasPermission } from '../auth/permissions';
 import { getLocalCalendarUtcMidnight } from '../funds/useFundData';
 import { LeaveClanModal } from './LeaveClanModal';
 import {
@@ -71,6 +72,7 @@ function mapMemberMutationError(message: string | undefined, fallback: string): 
  */
 export function MembersPage() {
   const { profile } = useAuth();
+  const { selectedBranch } = useAppShell();
   const { toast } = useToast();
 
   const canManageMembers = hasPermission(profile, 'can_manage_members');
@@ -162,11 +164,14 @@ export function MembersPage() {
 
   const refDate = getLocalCalendarUtcMidnight();
   const memberById = new Map(members.map((item) => [item.id, item]));
+  const branchMembers = members.filter(
+    (m) => selectedBranch === 'all' || (m.branch ?? 'nhanh_1') === selectedBranch
+  );
 
-  const activeRosterMembers = members
+  const activeRosterMembers = branchMembers
     .filter((member) => isMemberInActiveRoster(member, refDate))
     .sort(compareMembersByRoleAndOrder);
-  const leftRosterMembers = members
+  const leftRosterMembers = branchMembers
     .filter((member) => !isMemberInActiveRoster(member, refDate))
     .sort(compareMembersByRoleAndOrder);
   const pendingLeaveCount = activeRosterMembers.filter((member) => !member.is_active).length;
@@ -263,6 +268,7 @@ export function MembersPage() {
           facebook_name: payload.facebookName,
           facebook_url: payload.facebookUrl,
           clan_role: payload.clanRole,
+          branch: payload.branch,
           joined_at: payload.joinedAt,
           recruited_by_member_id: payload.recruitedByMemberId,
           status_tags: payload.statusTags,
@@ -295,6 +301,7 @@ export function MembersPage() {
         facebook_name: payload.facebookName,
         facebook_url: payload.facebookUrl,
         clan_role: payload.clanRole,
+        branch: payload.branch,
         joined_at: payload.joinedAt,
         recruited_by_member_id: payload.recruitedByMemberId,
         status_tags: payload.statusTags,
@@ -699,9 +706,16 @@ export function MembersPage() {
                         </td>
 
                         <td className="px-3 py-2.5 whitespace-nowrap">
-                          <Badge variant={getRoleBadgeVariant(member.clan_role)}>
-                            {member.clan_role}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant={getRoleBadgeVariant(member.clan_role)}>
+                              {member.clan_role}
+                            </Badge>
+                            {member.branch && (
+                              <Badge variant={member.branch === 'nhanh_2' ? 'cobalt' : 'neutral'}>
+                                {CLAN_BRANCH_LABELS[member.branch]}
+                              </Badge>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-3 py-2.5 text-[var(--text-muted)] whitespace-nowrap">

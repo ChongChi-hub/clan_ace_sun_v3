@@ -21,9 +21,16 @@ import { useToast } from '../../components/ui/Toast';
 import { formatVnd } from '../../lib/format';
 import { fetchAllPages } from '../../lib/pagination';
 import { supabase } from '../../lib/supabase';
-import type { ClanSettings, PermissionKey, Profile, UserRole, UserStatus } from '../../types/database';
+import type {
+  ClanSettings,
+  PermissionKey,
+  Profile,
+  StaffBranchScope,
+  UserRole,
+  UserStatus,
+} from '../../types/database';
 import { useAuth } from '../auth/AuthContext';
-import { isLeader } from '../auth/permissions';
+import { isLeader, STAFF_BRANCH_LABELS } from '../auth/permissions';
 
 type StatusFilter = 'all' | UserStatus;
 
@@ -491,26 +498,51 @@ export function AdminSettingsPage() {
 
                     <div className="flex flex-wrap items-center gap-2">
                       {isRowLeader ? (
-                        <Badge variant="warning">Leader</Badge>
+                        <>
+                          <Badge variant="warning">Leader</Badge>
+                          <Badge variant="cobalt">Toàn quyền (2 nhánh)</Badge>
+                        </>
                       ) : (
-                        <div className="w-40">
-                          <Select
-                            aria-label={`Vai trò của ${row.display_name}`}
-                            value={row.role}
-                            disabled={isSelf || isBusy}
-                            onChange={(e) => {
-                              const nextRole = e.target.value as 'co_leader' | 'qtv';
-                              void updateProfileField(
-                                row,
-                                { role: nextRole },
-                                `Đã đổi vai trò thành ${nextRole === 'co_leader' ? 'Co-Leader' : 'QTV'}`
-                              );
-                            }}
-                          >
-                            <option value="co_leader">Co-Leader</option>
-                            <option value="qtv">QTV</option>
-                          </Select>
-                        </div>
+                        <>
+                          <div className="w-40">
+                            <Select
+                              aria-label={`Vai trò của ${row.display_name}`}
+                              value={row.role}
+                              disabled={isSelf || isBusy}
+                              onChange={(e) => {
+                                const nextRole = e.target.value as 'co_leader' | 'qtv';
+                                void updateProfileField(
+                                  row,
+                                  { role: nextRole },
+                                  `Đã đổi vai trò thành ${nextRole === 'co_leader' ? 'Co-Leader' : 'QTV'}`
+                                );
+                              }}
+                            >
+                              <option value="co_leader">Co-Leader</option>
+                              <option value="qtv">QTV</option>
+                            </Select>
+                          </div>
+
+                          <div className="w-40">
+                            <Select
+                              aria-label={`Nhánh của ${row.display_name}`}
+                              value={row.branch ?? 'all'}
+                              disabled={isSelf || isBusy}
+                              onChange={(e) => {
+                                const nextBranch = e.target.value as StaffBranchScope;
+                                void updateProfileField(
+                                  row,
+                                  { branch: nextBranch },
+                                  `Đã đổi nhánh quản lý thành ${STAFF_BRANCH_LABELS[nextBranch]}`
+                                );
+                              }}
+                            >
+                              <option value="nhanh_1">Nhánh 1</option>
+                              <option value="nhanh_2">Nhánh 2</option>
+                              <option value="all">Cả 2 nhánh</option>
+                            </Select>
+                          </div>
+                        </>
                       )}
 
                       {row.status === 'pending' && (

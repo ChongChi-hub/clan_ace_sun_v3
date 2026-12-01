@@ -19,6 +19,7 @@ export interface TtvMatrixTableProps {
   refDate: Date;
   activeMonth?: number | null;
   canManageTtv: boolean;
+  canEditMember?: (member: Member) => boolean;
   savingCellKeys: Set<string>;
   isFiltered: boolean;
   onAdjustScore: (member: Member, month: number, delta: 1 | -1) => void;
@@ -35,6 +36,7 @@ export function TtvMatrixTable({
   refDate,
   activeMonth = null,
   canManageTtv,
+  canEditMember,
   savingCellKeys,
   isFiltered,
   onAdjustScore,
@@ -148,6 +150,7 @@ export function TtvMatrixTable({
                 const { member, monthCounts, yearTotal } = row;
                 const activeInRoster = isMemberInActiveRoster(member, refDate);
                 const leavingEndOfMonth = !member.is_active && activeInRoster;
+                const canEditRow = canManageTtv && (canEditMember ? canEditMember(member) : true);
 
                 return (
                   <tr
@@ -160,9 +163,19 @@ export function TtvMatrixTable({
 
                     <td className="sticky left-12 z-10 min-w-[175px] border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 group-hover:bg-[var(--bg-elevated)]">
                       <div className="flex flex-col gap-0.5">
-                        <span className="font-semibold text-[var(--text-primary)] whitespace-nowrap">
-                          {member.ingame_name}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                            {member.ingame_name}
+                          </span>
+                          {member.branch && (
+                            <Badge
+                              variant={member.branch === 'nhanh_2' ? 'cobalt' : 'neutral'}
+                              className="text-[10px] px-1.5 py-0"
+                            >
+                              {member.branch === 'nhanh_2' ? 'N2' : 'N1'}
+                            </Badge>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1.5">
                           <span className="text-[11px] font-mono-data text-[var(--text-muted)]">
                             {member.game_id}
@@ -200,7 +213,7 @@ export function TtvMatrixTable({
                             <button
                               type="button"
                               aria-label={`Giảm -1 TTV tháng ${m} cho ${member.ingame_name}`}
-                              disabled={!canManageTtv || count <= 0 || isSaving}
+                              disabled={!canEditRow || count <= 0 || isSaving}
                               onClick={() => onAdjustScore(member, m, -1)}
                               className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-mono-data text-[var(--text-muted)] transition-colors hover:border-[var(--status-unpaid)]/50 hover:text-[var(--status-unpaid)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                             >
@@ -229,10 +242,10 @@ export function TtvMatrixTable({
                             ) : (
                               <button
                                 type="button"
-                                disabled={!canManageTtv || isSaving}
+                                disabled={!canEditRow || isSaving}
                                 aria-label={`Sửa trực tiếp TTV tháng ${m} cho ${member.ingame_name}`}
                                 title={
-                                  canManageTtv
+                                  canEditRow
                                     ? 'Nhấn để nhập số trực tiếp'
                                     : undefined
                                 }
@@ -248,7 +261,7 @@ export function TtvMatrixTable({
                                   count > 0
                                     ? 'font-bold text-[var(--text-primary)] bg-[var(--brand-amber)]/10'
                                     : 'text-[var(--text-muted)]',
-                                  canManageTtv
+                                  canEditRow
                                     ? 'hover:bg-[var(--bg-elevated)] cursor-pointer'
                                     : 'cursor-default'
                                 )}
@@ -260,7 +273,7 @@ export function TtvMatrixTable({
                             <button
                               type="button"
                               aria-label={`Tăng +1 TTV tháng ${m} cho ${member.ingame_name}`}
-                              disabled={!canManageTtv || isSaving}
+                              disabled={!canEditRow || isSaving}
                               onClick={() => onAdjustScore(member, m, 1)}
                               className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-mono-data text-[var(--text-primary)] transition-colors hover:border-[var(--brand-amber)]/60 hover:text-[var(--brand-amber)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                             >

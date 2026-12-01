@@ -25,6 +25,7 @@ export interface FundMatrixTableProps {
   monthlyFee: number;
   refDate: Date;
   isFiltered: boolean;
+  showBranchBadge?: boolean;
   selectedMonth?: number;
   onSelectMonth?: (month: number) => void;
   containerRef?: RefObject<HTMLDivElement | null>;
@@ -73,6 +74,7 @@ export function FundMatrixTable({
   monthlyFee,
   refDate,
   isFiltered,
+  showBranchBadge = true,
   selectedMonth,
   onSelectMonth,
   containerRef,
@@ -166,6 +168,14 @@ export function FundMatrixTable({
                         <span className="truncate font-medium text-sm text-[var(--text-primary)]">
                           {member.ingame_name}
                         </span>
+                        {(member.branch === 'nhanh_2' || (member.branch && showBranchBadge)) && (
+                          <Badge
+                            variant={member.branch === 'nhanh_2' ? 'cobalt' : 'neutral'}
+                            className="text-[10px] px-1.5 py-0 shrink-0"
+                          >
+                            {member.branch === 'nhanh_2' ? 'N2' : 'N1'}
+                          </Badge>
+                        )}
                         <Badge variant={getRoleBadgeVariant(member.clan_role)}>
                           {member.clan_role}
                         </Badge>
@@ -281,9 +291,19 @@ export function FundMatrixTable({
 
                     <td className="sticky left-12 z-10 min-w-[165px] border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 group-hover:bg-[var(--bg-elevated)]">
                       <div className="flex flex-col gap-1">
-                        <span className="font-medium text-[var(--text-primary)] whitespace-nowrap">
-                          {member.ingame_name}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-medium text-[var(--text-primary)] whitespace-nowrap">
+                            {member.ingame_name}
+                          </span>
+                          {(member.branch === 'nhanh_2' || (member.branch && showBranchBadge)) && (
+                            <Badge
+                              variant={member.branch === 'nhanh_2' ? 'cobalt' : 'neutral'}
+                              className="text-[10px] px-1.5 py-0 shrink-0"
+                            >
+                              {member.branch === 'nhanh_2' ? 'N2' : 'N1'}
+                            </Badge>
+                          )}
+                        </div>
                         {!activeInRoster && (
                           <Badge variant="neutral" className="w-fit text-[10px] px-1.5 py-0">
                             Đã rời clan

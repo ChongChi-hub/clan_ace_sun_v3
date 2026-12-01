@@ -68,7 +68,7 @@ function getCurrentWeekBounds(now: Date): { start: string; end: string } {
  * Combines 5 KPI summary cards, filterable sticky-column matrix, split-permission modals, and Quick Unpaid Report.
  */
 export function FundDashboardPage() {
-  const { selectedYear } = useAppShell();
+  const { selectedYear, selectedBranch } = useAppShell();
   const { profile } = useAuth();
   const { toast } = useToast();
 
@@ -79,6 +79,7 @@ export function FundDashboardPage() {
     settings,
     allTimeIncome,
     allTimeExpense,
+    sharedYearIncome,
     loading,
     error,
     reload,
@@ -178,8 +179,8 @@ export function FundDashboardPage() {
     };
   }, [profile?.role]);
 
-  // Derive KPIs during render
-  const kpis = computeFundSummary({
+  // Derive KPIs during render (1 ví quỹ chung across both branches)
+  const rawKpis = computeFundSummary({
     members,
     yearEntries,
     yearExpenses,
@@ -188,6 +189,14 @@ export function FundDashboardPage() {
     settings,
     refDate,
   });
+  const kpis =
+    sharedYearIncome !== null
+      ? {
+          ...rawKpis,
+          yearIncome: sharedYearIncome,
+          yearNet: sharedYearIncome - rawKpis.yearExpense,
+        }
+      : rawKpis;
 
   // Group year entries by member_id during render
   const entriesByMember = new Map<string, FundEntry[]>();
@@ -204,7 +213,11 @@ export function FundDashboardPage() {
 
   // Derive visible and filtered matrix rows during render (ordered Leader -> Co-Leader -> QTV -> Thành viên)
   const allYearRows: MemberMatrixRow[] = members
-    .filter((member) => isMemberVisibleInYearMatrix(member, selectedYear, yearEntries, refDate))
+    .filter(
+      (member) =>
+        (selectedBranch === 'all' || (member.branch ?? 'nhanh_1') === selectedBranch) &&
+        isMemberVisibleInYearMatrix(member, selectedYear, yearEntries, refDate)
+    )
     .sort(compareMembersByRoleAndOrder)
     .map((member) => {
       const memberEntries = entriesByMember.get(member.id) ?? [];
@@ -289,7 +302,11 @@ export function FundDashboardPage() {
   });
 
   const isFiltered =
-    Boolean(normalizedQuery) || roleFilter !== 'all' || statusFilter !== 'all' || onlyUnpaidMonth;
+    Boolean(normalizedQuery) ||
+    roleFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    onlyUnpaidMonth ||
+    selectedBranch !== 'all';
 
   const handleCopyReminder = async () => {
     const message =
@@ -588,6 +605,7 @@ export function FundDashboardPage() {
           monthlyFee={settings.monthly_fund_amount}
           refDate={refDate}
           isFiltered={isFiltered}
+          showBranchBadge={selectedBranch === 'all'}
           selectedMonth={targetMonth}
           onSelectMonth={setSelectedMonth}
           containerRef={matrixRef}

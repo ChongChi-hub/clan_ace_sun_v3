@@ -29,15 +29,18 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Select } from '../ui/Select';
 import { useAuth } from '../../features/auth/AuthContext';
+import { getEffectiveBranchScope, STAFF_BRANCH_LABELS } from '../../features/auth/permissions';
 import { useChat } from '../../features/chat/ChatContext';
 import { cn } from '../../lib/cn';
-import type { UserRole } from '../../types/database';
+import type { StaffBranchScope, UserRole } from '../../types/database';
 
 export type ThemeMode = 'dark' | 'light';
 
 export interface AppShellContextValue {
   selectedYear: number;
   setSelectedYear: (year: number) => void;
+  selectedBranch: StaffBranchScope;
+  setSelectedBranch: (branch: StaffBranchScope) => void;
   theme: ThemeMode;
   toggleTheme: () => void;
 }
@@ -203,8 +206,21 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const { profile, signOut } = useAuth();
   const { unreadCount } = useChat();
   const [selectedYear, setSelectedYear] = useState<number>(getInitialYear);
+  const [branchPreference, setBranchPreference] = useState<StaffBranchScope>('all');
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const effectiveScope = getEffectiveBranchScope(profile);
+  const selectedBranch: StaffBranchScope =
+    effectiveScope === 'all' ? branchPreference : effectiveScope;
+
+  const setSelectedBranch = useCallback(
+    (next: StaffBranchScope) => {
+      if (effectiveScope !== 'all') return;
+      setBranchPreference(next);
+    },
+    [effectiveScope]
+  );
 
   useEffect(() => {
     const baseTitle = 'CLAN ACE SUN — Quản Lý Quỹ & Thành Viên';
@@ -227,8 +243,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
   }, []);
 
   const contextValue = useMemo<AppShellContextValue>(
-    () => ({ selectedYear, setSelectedYear, theme, toggleTheme }),
-    [selectedYear, theme, toggleTheme]
+    () => ({ selectedYear, setSelectedYear, selectedBranch, setSelectedBranch, theme, toggleTheme }),
+    [selectedYear, selectedBranch, setSelectedBranch, theme, toggleTheme]
   );
 
   const isLeaderUser = profile?.role === 'leader';
@@ -317,6 +333,25 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
             <div className="flex items-center gap-2 sm:gap-3">
               <HeaderClock />
+
+              {effectiveScope === 'all' ? (
+                <div className="w-28 sm:w-32">
+                  <Select
+                    aria-label="Chọn nhánh"
+                    value={selectedBranch}
+                    onChange={(e) => setSelectedBranch(e.target.value as StaffBranchScope)}
+                    className="h-9 text-xs sm:text-sm"
+                  >
+                    <option value="all">Cả 2 nhánh</option>
+                    <option value="nhanh_1">Nhánh 1</option>
+                    <option value="nhanh_2">Nhánh 2</option>
+                  </Select>
+                </div>
+              ) : (
+                <Badge variant="cobalt" className="h-9 px-2.5 text-xs whitespace-nowrap">
+                  {STAFF_BRANCH_LABELS[effectiveScope]}
+                </Badge>
+              )}
 
               <div className="w-24 sm:w-28">
                 <Select

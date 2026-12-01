@@ -12,7 +12,9 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { cn } from '../../lib/cn';
 import { safeExternalUrl } from '../../lib/format';
-import type { ClanRole, Member } from '../../types/database';
+import type { ClanBranch, ClanRole, Member } from '../../types/database';
+import { useAuth } from '../auth/AuthContext';
+import { getEffectiveBranchScope } from '../auth/permissions';
 
 export const CLAN_ROLES: readonly ClanRole[] = [
   'Leader',
@@ -65,6 +67,7 @@ export interface MemberFormSubmitPayload {
   facebookName: string | null;
   facebookUrl: string | null;
   clanRole: ClanRole;
+  branch: ClanBranch;
   joinedAt: string;
   recruitedByMemberId: string | null;
   incrementRecruiterTtv: boolean;
@@ -92,12 +95,16 @@ export function MemberFormModal({
   onSubmit,
 }: MemberFormModalProps) {
   const isEditing = Boolean(member);
+  const { profile } = useAuth();
+  const effectiveScope = getEffectiveBranchScope(profile);
+  const defaultBranch: ClanBranch = effectiveScope === 'nhanh_2' ? 'nhanh_2' : 'nhanh_1';
 
   const [ingameName, setIngameName] = useState('');
   const [gameId, setGameId] = useState('');
   const [facebookName, setFacebookName] = useState('');
   const [facebookUrl, setFacebookUrl] = useState('');
   const [clanRole, setClanRole] = useState<ClanRole>('Thành viên');
+  const [branch, setBranch] = useState<ClanBranch>(defaultBranch);
   const [joinedAt, setJoinedAt] = useState(getLocalIsoDate);
   const [recruitedByMemberId, setRecruitedByMemberId] = useState('');
   const [incrementRecruiterTtv, setIncrementRecruiterTtv] = useState(true);
@@ -120,6 +127,7 @@ export function MemberFormModal({
       setFacebookName(member.facebook_name ?? '');
       setFacebookUrl(member.facebook_url ?? '');
       setClanRole(member.clan_role);
+      setBranch(member.branch ?? defaultBranch);
       setJoinedAt(member.joined_at);
       setRecruitedByMemberId(member.recruited_by_member_id ?? '');
       setIncrementRecruiterTtv(false);
@@ -130,6 +138,7 @@ export function MemberFormModal({
       setFacebookName('');
       setFacebookUrl('');
       setClanRole('Thành viên');
+      setBranch(defaultBranch);
       setJoinedAt(getLocalIsoDate());
       setRecruitedByMemberId('');
       setIncrementRecruiterTtv(true);
@@ -140,7 +149,7 @@ export function MemberFormModal({
     setFacebookUrlError(undefined);
     setJoinedAtError(undefined);
     setSubmitError(null);
-  }, [open, member]);
+  }, [open, member, defaultBranch]);
 
   const recruiterOptions = activeMembers.filter((candidate) => candidate.id !== member?.id);
   const departedRecruiterFallback =
@@ -211,6 +220,7 @@ export function MemberFormModal({
         facebookName: trimmedFbName || null,
         facebookUrl: normalizedFbUrl,
         clanRole,
+        branch,
         joinedAt: trimmedJoinedAt,
         recruitedByMemberId: recruitedByMemberId || null,
         incrementRecruiterTtv: showAutoTtvOption && incrementRecruiterTtv,
@@ -309,23 +319,35 @@ export function MemberFormModal({
             />
           </div>
 
-          <Select
-            label="Người tuyển"
-            value={recruitedByMemberId}
-            onChange={(e) => setRecruitedByMemberId(e.target.value)}
-          >
-            <option value="">-- Không có / Tự gia nhập --</option>
-            {departedRecruiterFallback && (
-              <option value={departedRecruiterFallback.id}>
-                {departedRecruiterFallback.ingame_name} ({departedRecruiterFallback.game_id}) — Đã rời clan
-              </option>
-            )}
-            {recruiterOptions.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.ingame_name} ({candidate.game_id})
-              </option>
-            ))}
-          </Select>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select
+              label="Nhánh"
+              value={branch}
+              onChange={(e) => setBranch(e.target.value as ClanBranch)}
+              disabled={effectiveScope !== 'all'}
+            >
+              <option value="nhanh_1">Nhánh 1</option>
+              <option value="nhanh_2">Nhánh 2</option>
+            </Select>
+
+            <Select
+              label="Người tuyển"
+              value={recruitedByMemberId}
+              onChange={(e) => setRecruitedByMemberId(e.target.value)}
+            >
+              <option value="">-- Không có / Tự gia nhập --</option>
+              {departedRecruiterFallback && (
+                <option value={departedRecruiterFallback.id}>
+                  {departedRecruiterFallback.ingame_name} ({departedRecruiterFallback.game_id}) — Đã rời clan
+                </option>
+              )}
+              {recruiterOptions.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.ingame_name} ({candidate.game_id})
+                </option>
+              ))}
+            </Select>
+          </div>
 
           {showAutoTtvOption && (
             <label className="flex items-start gap-2.5 rounded-xl border border-[var(--brand-amber)]/30 bg-[var(--status-warning-bg)] px-3.5 py-3 text-sm cursor-pointer">

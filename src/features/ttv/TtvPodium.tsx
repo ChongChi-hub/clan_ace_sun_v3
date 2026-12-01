@@ -97,9 +97,19 @@ export function TtvPodium({ entries, periodLabel }: TtvPodiumProps) {
               </div>
 
               <div className="min-w-0">
-                <p className="truncate text-lg font-bold text-[var(--text-primary)]">
-                  {entry.member.ingame_name}
-                </p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-lg font-bold text-[var(--text-primary)]">
+                    {entry.member.ingame_name}
+                  </p>
+                  {entry.member.branch && (
+                    <Badge
+                      variant={entry.member.branch === 'nhanh_2' ? 'cobalt' : 'neutral'}
+                      className="shrink-0 text-[10px] px-1.5 py-0"
+                    >
+                      {entry.member.branch === 'nhanh_2' ? 'N2' : 'N1'}
+                    </Badge>
+                  )}
+                </div>
                 <p className="mt-0.5 text-xs font-mono-data text-[var(--text-muted)]">
                   ID: {entry.member.game_id} · {entry.member.clan_role}
                 </p>

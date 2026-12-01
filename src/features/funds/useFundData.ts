@@ -55,6 +55,7 @@ export interface UseFundDataResult {
   settings: ClanSettings;
   allTimeIncome: number;
   allTimeExpense: number;
+  sharedYearIncome: number | null;
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -64,6 +65,21 @@ export interface UseFundDataResult {
   insertDonationOrFine: (input: DonationFineInput) => Promise<FundEntry>;
   updateDonationOrFine: (input: UpdateFundInput) => Promise<FundEntry>;
   deleteDonationOrFine: (entryId: string) => Promise<void>;
+}
+
+interface SharedTreasuryTotalsRow {
+  year_income?: number | string | null;
+  year_expense?: number | string | null;
+  all_time_income?: number | string | null;
+  all_time_expense?: number | string | null;
+}
+
+function parseFiniteNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
 }
 
 /**
@@ -77,6 +93,7 @@ export function useFundData(selectedYear: number): UseFundDataResult {
   const [settings, setSettings] = useState<ClanSettings>(DEFAULT_SETTINGS);
   const [allTimeIncome, setAllTimeIncome] = useState(0);
   const [allTimeExpense, setAllTimeExpense] = useState(0);
+  const [sharedYearIncome, setSharedYearIncome] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,6 +108,13 @@ export function useFundData(selectedYear: number): UseFundDataResult {
     setError(null);
 
     try {
+      const rpcPromise =
+        typeof supabase.rpc === 'function'
+          ? Promise.resolve(
+              supabase.rpc('get_shared_treasury_totals', { p_year: selectedYear })
+            ).catch(() => null)
+          : Promise.resolve(null);
+
       const [
         membersData,
         yearEntriesData,
@@ -98,6 +122,7 @@ export function useFundData(selectedYear: number): UseFundDataResult {
         settingsRes,
         allEntriesData,
         allExpensesData,
+        rpcRes,
       ] = await Promise.all([
         fetchAllPages<Member>(
           (from, to) =>
@@ -149,6 +174,7 @@ export function useFundData(selectedYear: number): UseFundDataResult {
               .range(from, to),
           'Không thể tải dữ liệu quỹ.'
         ),
+        rpcPromise,
       ]);
 
       if (!mountedRef.current || seq !== requestSeqRef.current) {
@@ -161,12 +187,21 @@ export function useFundData(selectedYear: number): UseFundDataResult {
         return;
       }
 
+      const rawRpcData = rpcRes && !rpcRes.error ? rpcRes.data : null;
+      const rpcRow = (
+        Array.isArray(rawRpcData) ? rawRpcData[0] : rawRpcData
+      ) as SharedTreasuryTotalsRow | null;
+      const rpcYearIncome = rpcRow ? parseFiniteNumber(rpcRow.year_income) : null;
+      const rpcAllTimeIncome = rpcRow ? parseFiniteNumber(rpcRow.all_time_income) : null;
+      const rpcAllTimeExpense = rpcRow ? parseFiniteNumber(rpcRow.all_time_expense) : null;
+
       setMembers(membersData);
       setYearEntries(yearEntriesData);
       setYearExpenses(yearExpensesData);
       setSettings((settingsRes?.data as ClanSettings | null) ?? DEFAULT_SETTINGS);
-      setAllTimeIncome(sumAmounts(allEntriesData));
-      setAllTimeExpense(sumAmounts(allExpensesData));
+      setSharedYearIncome(rpcYearIncome);
+      setAllTimeIncome(rpcAllTimeIncome ?? sumAmounts(allEntriesData));
+      setAllTimeExpense(rpcAllTimeExpense ?? sumAmounts(allExpensesData));
       setLoading(false);
     } catch (err) {
       if (!mountedRef.current || seq !== requestSeqRef.current) {
@@ -213,9 +248,12 @@ export function useFundData(selectedYear: number): UseFundDataResult {
       const created = data as FundEntry;
       setYearEntries((prev) => [...prev, created]);
       setAllTimeIncome((prev) => prev + created.amount);
+      if (created.year === selectedYear) {
+        setSharedYearIncome((prev) => (prev === null ? null : prev + created.amount));
+      }
       return created;
     },
-    []
+    [selectedYear]
   );
 
   const updateEntry = useCallback(async (input: UpdateFundInput): Promise<FundEntry> => {
@@ -244,6 +282,9 @@ export function useFundData(selectedYear: number): UseFundDataResult {
     const oldAmount = previous?.amount ?? updated.amount;
     setYearEntries((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
     setAllTimeIncome((prev) => prev + (updated.amount - oldAmount));
+    setSharedYearIncome((prev) =>
+      prev === null ? null : prev + (updated.amount - oldAmount)
+    );
     return updated;
   }, []);
 
@@ -261,6 +302,9 @@ export function useFundData(selectedYear: number): UseFundDataResult {
     setYearEntries((prev) => prev.filter((item) => item.id !== entryId));
     if (previous) {
       setAllTimeIncome((prev) => Math.max(0, prev - previous.amount));
+      setSharedYearIncome((prev) =>
+        prev === null ? null : Math.max(0, prev - previous.amount)
+      );
     }
   }, []);
 
@@ -299,6 +343,7 @@ export function useFundData(selectedYear: number): UseFundDataResult {
     settings,
     allTimeIncome,
     allTimeExpense,
+    sharedYearIncome,
     loading,
     error,
     reload: loadData,
