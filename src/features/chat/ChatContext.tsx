@@ -128,7 +128,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const updateLastSeen = useCallback(async (userId: string) => {
     try {
       const nowIso = new Date().toISOString();
-      await supabase.from('profiles').update({ last_seen_at: nowIso }).eq('id', userId);
+      // Prefer dedicated staff_presence table (all active BQT can upsert without audit log spam)
+      const { error } = await supabase
+        .from('staff_presence')
+        .upsert({ user_id: userId, last_seen_at: nowIso }, { onConflict: 'user_id' });
+      if (error) {
+        // Fallback if 0005_staff_presence.sql hasn't been run yet
+        await supabase.from('profiles').update({ last_seen_at: nowIso }).eq('id', userId);
+      }
+      if (messagesChannelRef.current) {
+        void messagesChannelRef.current.send({
+          type: 'broadcast',
+          event: 'presence_ping',
+          payload: { user_id: userId, last_seen_at: nowIso },
+        });
+      }
     } catch {
       // Best-effort heartbeat; ignore transient network errors.
     }
@@ -223,7 +237,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
     const loadInitialData = async () => {
       try {
-        const [messagesRes, staffRes] = await Promise.all([
+        const [messagesRes, staffRes, presenceRes] = await Promise.all([
           supabase
             .from('chat_messages')
             .select('*')
@@ -234,6 +248,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             .select('id, username, display_name, role, last_seen_at')
             .eq('status', 'active')
             .order('display_name', { ascending: true }),
+          supabase.from('staff_presence').select('user_id, last_seen_at'),
         ]);
 
         if (cancelled || !mountedRef.current) return;
@@ -247,7 +262,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
 
         if (!staffRes.error && Array.isArray(staffRes.data)) {
-          setStaffProfiles(staffRes.data as StaffPresenceProfile[]);
+          const presenceMap = new Map<string, string>();
+          if (!presenceRes.error && Array.isArray(presenceRes.data)) {
+            for (const row of presenceRes.data as Array<{ user_id: string; last_seen_at: string }>) {
+              if (row.user_id && row.last_seen_at) {
+                presenceMap.set(row.user_id, row.last_seen_at);
+              }
+            }
+          }
+
+          const mergedStaff = (staffRes.data as StaffPresenceProfile[]).map((item) => {
+            const pSeen = presenceMap.get(item.id);
+            if (!pSeen) return item;
+            if (!item.last_seen_at) return { ...item, last_seen_at: pSeen };
+            return new Date(pSeen).getTime() > new Date(item.last_seen_at).getTime()
+              ? { ...item, last_seen_at: pSeen }
+              : item;
+          });
+          setStaffProfiles(mergedStaff);
         }
       } catch {
         // Ignore query errors when table is not migrated yet or mocked in tests.
@@ -294,6 +326,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       window.addEventListener('beforeunload', handlePageExit);
     }
 
+    const applyLastSeenUpdate = (userId: string, lastSeenIso: string) => {
+      if (cancelled || !mountedRef.current || !userId || !lastSeenIso) return;
+      setStaffProfiles((prev) =>
+        prev.map((item) => {
+          if (item.id !== userId) return item;
+          if (!item.last_seen_at) return { ...item, last_seen_at: lastSeenIso };
+          return new Date(lastSeenIso).getTime() >= new Date(item.last_seen_at).getTime()
+            ? { ...item, last_seen_at: lastSeenIso }
+            : item;
+        })
+      );
+    };
+
     const messagesChannel = supabase
       .channel('bqt-chat-messages', {
         config: {
@@ -303,11 +348,27 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       .on('broadcast', { event: 'new_message' }, ({ payload }) => {
         safeHandleIncoming(payload as ChatMessage | undefined);
       })
+      .on('broadcast', { event: 'presence_ping' }, ({ payload }) => {
+        const ping = payload as { user_id?: string; last_seen_at?: string } | undefined;
+        if (ping?.user_id && ping.last_seen_at) {
+          applyLastSeenUpdate(ping.user_id, ping.last_seen_at);
+        }
+      })
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'chat_messages' },
         (payload) => {
           safeHandleIncoming(payload.new as ChatMessage | undefined);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'staff_presence' },
+        (payload) => {
+          const row = payload.new as { user_id?: string; last_seen_at?: string } | undefined;
+          if (row?.user_id && row.last_seen_at) {
+            applyLastSeenUpdate(row.user_id, row.last_seen_at);
+          }
         }
       )
       .on(
@@ -347,6 +408,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
     messagesChannelRef.current = messagesChannel;
 
+    let prevOnlineSet = new Set<string>();
+
     const presenceChannel = supabase.channel('bqt-presence', {
       config: {
         presence: {
@@ -359,7 +422,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       .on('presence', { event: 'sync' }, () => {
         if (cancelled || !mountedRef.current) return;
         const state = presenceChannel.presenceState();
-        setOnlineUserIds(new Set(Object.keys(state)));
+        const nextSet = new Set(Object.keys(state));
+        const nowIso = new Date().toISOString();
+
+        // Any user currently online or who just went offline gets a fresh last_seen_at
+        for (const uid of nextSet) {
+          applyLastSeenUpdate(uid, nowIso);
+        }
+        for (const prevUid of prevOnlineSet) {
+          if (!nextSet.has(prevUid)) {
+            applyLastSeenUpdate(prevUid, nowIso);
+          }
+        }
+
+        prevOnlineSet = nextSet;
+        setOnlineUserIds(nextSet);
+      })
+      .on('presence', { event: 'leave' }, ({ key }) => {
+        if (cancelled || !mountedRef.current || !key) return;
+        applyLastSeenUpdate(String(key), new Date().toISOString());
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED' && !cancelled) {

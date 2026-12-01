@@ -35,6 +35,7 @@ describe('Chat timestamp & presence formatting', () => {
   it('formats online/offline presence with seconds, minutes, hours, days, and caps at 7 days', () => {
     const now = new Date(2026, 11, 1, 12, 0, 0);
     expect(formatPresenceStatus(true, null, now)).toBe('Đang hoạt động');
+    expect(formatPresenceStatus(false, null, now)).toBe('Offline');
 
     const secAgo = new Date(now.getTime() - 25 * 1000).toISOString();
     expect(formatPresenceStatus(false, secAgo, now)).toBe('Offline vài giây trước');

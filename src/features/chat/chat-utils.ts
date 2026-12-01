@@ -55,7 +55,7 @@ export function formatPresenceStatus(
   }
 
   if (!lastSeenAt) {
-    return 'Offline 7 ngày trước';
+    return 'Offline';
   }
 
   const lastSeenMs = new Date(lastSeenAt).getTime();
