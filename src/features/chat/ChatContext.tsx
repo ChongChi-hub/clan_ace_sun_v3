@@ -237,7 +237,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
     const loadInitialData = async () => {
       try {
-        const [messagesRes, staffRes, presenceRes] = await Promise.all([
+        const fetchMembersSafe = async (): Promise<
+          Array<{ ingame_name: string; clan_role: string; is_active: boolean }>
+        > => {
+          try {
+            const res = await supabase.from('members').select('ingame_name, clan_role, is_active');
+            if (res?.error || !Array.isArray(res?.data)) return [];
+            return res.data as Array<{ ingame_name: string; clan_role: string; is_active: boolean }>;
+          } catch {
+            return [];
+          }
+        };
+
+        const [messagesRes, staffRes, presenceRes, membersList] = await Promise.all([
           supabase
             .from('chat_messages')
             .select('*')
@@ -249,6 +261,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             .eq('status', 'active')
             .order('display_name', { ascending: true }),
           supabase.from('staff_presence').select('user_id, last_seen_at'),
+          fetchMembersSafe(),
         ]);
 
         if (cancelled || !mountedRef.current) return;
@@ -271,14 +284,36 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             }
           }
 
-          const mergedStaff = (staffRes.data as StaffPresenceProfile[]).map((item) => {
-            const pSeen = presenceMap.get(item.id);
-            if (!pSeen) return item;
-            if (!item.last_seen_at) return { ...item, last_seen_at: pSeen };
-            return new Date(pSeen).getTime() > new Date(item.last_seen_at).getTime()
-              ? { ...item, last_seen_at: pSeen }
-              : item;
-          });
+          const normalizeName = (s: string) => s.replace(/\s+/g, '').toLowerCase();
+          const memberRoleMap = new Map<string, { clan_role: string; is_active: boolean }>();
+          for (const m of membersList) {
+            memberRoleMap.set(normalizeName(m.ingame_name), {
+              clan_role: m.clan_role,
+              is_active: m.is_active,
+            });
+          }
+
+          const mergedStaff = (staffRes.data as StaffPresenceProfile[])
+            .filter((item) => {
+              if (item.role === 'leader' || item.id === activeProfileId) return true;
+              if (memberRoleMap.size === 0) return true;
+              const matched = memberRoleMap.get(normalizeName(item.display_name || item.username));
+              if (!matched) return true;
+              return (
+                matched.is_active &&
+                (matched.clan_role === 'Leader' ||
+                  matched.clan_role === 'Co-Leader' ||
+                  matched.clan_role === 'QTV')
+              );
+            })
+            .map((item) => {
+              const pSeen = presenceMap.get(item.id);
+              if (!pSeen) return item;
+              if (!item.last_seen_at) return { ...item, last_seen_at: pSeen };
+              return new Date(pSeen).getTime() > new Date(item.last_seen_at).getTime()
+                ? { ...item, last_seen_at: pSeen }
+                : item;
+            });
           setStaffProfiles(mergedStaff);
         }
       } catch {
